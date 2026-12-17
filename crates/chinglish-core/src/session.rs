@@ -1,0 +1,286 @@
+//! UI-agnostic IME session state machine shared across Web, macOS, and iOS.
+
+use crate::engine::Engine;
+use crate::types::{
+    Candidate, CompositionState, KeyAction, KeyEvent, ToneInputMode,
+};
+
+/// Stateful IME session managing composition buffer, pagination, selection, and tone modes.
+pub struct ImeSession<'a> {
+    engine: Engine<'a>,
+    buffer: String,
+    all_candidates: Vec<Candidate>,
+    page: usize,
+    highlighted: usize,
+    enabled: bool,
+}
+
+impl<'a> ImeSession<'a> {
+    pub fn new(engine: Engine<'a>) -> Self {
+        Self {
+            engine,
+            buffer: String::new(),
+            all_candidates: Vec::new(),
+            page: 0,
+            highlighted: 0,
+            enabled: true,
+        }
+    }
+
+    pub fn engine(&self) -> &Engine<'a> {
+        &self.engine
+    }
+
+    pub fn engine_mut(&mut self) -> &mut Engine<'a> {
+        &mut self.engine
+    }
+
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.reset();
+        }
+    }
+
+    pub fn toggle_enabled(&mut self) -> bool {
+        let next = !self.enabled;
+        self.set_enabled(next);
+        next
+    }
+
+    pub fn set_tone_mode(&mut self, mode: ToneInputMode) {
+        self.engine.config_mut().tone_mode = mode;
+        if !self.buffer.is_empty() {
+            self.refresh_candidates();
+        }
+    }
+
+    pub fn set_sources(&mut self, mask: u8) {
+        self.engine.config_mut().enabled_sources = mask;
+        if !self.buffer.is_empty() {
+            self.refresh_candidates();
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.buffer.clear();
+        self.all_candidates.clear();
+        self.page = 0;
+        self.highlighted = 0;
+    }
+
+    pub fn state(&self) -> CompositionState {
+        let page_size = self.engine.config().page_size.max(1);
+        let total = self.all_candidates.len();
+        let total_pages = if total == 0 {
+            0
+        } else {
+            total.div_ceil(page_size)
+        };
+        let start = self.page * page_size;
+        let end = (start + page_size).min(total);
+        let page_candidates = if start < end {
+            self.all_candidates[start..end].to_vec()
+        } else {
+            Vec::new()
+        };
+
+        CompositionState {
+            raw_input: self.buffer.clone(),
+            page: self.page,
+            total_pages,
+            highlighted: self.highlighted,
+            candidates: page_candidates,
+            enabled: self.enabled,
+            tone_mode: self.engine.config().tone_mode,
+            enabled_sources: self.engine.config().enabled_sources,
+        }
+    }
+
+    fn refresh_candidates(&mut self) {
+        self.all_candidates = self.engine.query(&self.buffer);
+        self.page = 0;
+        self.highlighted = 0;
+    }
+
+    fn current_page_slice(&self) -> &[Candidate] {
+        let page_size = self.engine.config().page_size.max(1);
+        let start = self.page * page_size;
+        let end = (start + page_size).min(self.all_candidates.len());
+        if start < end {
+            &self.all_candidates[start..end]
+        } else {
+            &[]
+        }
+    }
+
+    /// Selects the candidate at 0-based index on the current page and commits it.
+    pub fn select_candidate(&mut self, page_idx: usize) -> KeyAction {
+        let text = self
+            .current_page_slice()
+            .get(page_idx)
+            .map(|c| c.text.clone());
+        match text {
+            Some(commit) => {
+                self.reset();
+                KeyAction::Commit(commit)
+            }
+            None => KeyAction::UpdateComposition(self.state()),
+        }
+    }
+
+    /// Handles a single key event and returns the resulting [`KeyAction`].
+    pub fn handle_key(&mut self, event: KeyEvent) -> KeyAction {
+        if !self.enabled {
+            return KeyAction::PassThrough;
+        }
+        if event.ctrl || event.alt || event.meta {
+            return KeyAction::PassThrough;
+        }
+
+        let key = event.key.as_str();
+
+        // Single ASCII letters (case-insensitive -> lowercased)
+        if key.len() == 1 {
+            let b = key.as_bytes()[0];
+            if b.is_ascii_alphabetic() {
+                self.buffer.push(b.to_ascii_lowercase() as char);
+                self.refresh_candidates();
+                return KeyAction::UpdateComposition(self.state());
+            }
+
+            // Digits 1-9 when composing
+            if (b'1'..=b'9').contains(&b) {
+                if self.buffer.is_empty() {
+                    return KeyAction::PassThrough;
+                }
+                let digit_idx = (b - b'1') as usize;
+                if event.shift {
+                    return self.select_candidate(digit_idx);
+                }
+
+                let tone_mode = self.engine.config().tone_mode;
+                if (b'1'..=b'6').contains(&b) && tone_mode != ToneInputMode::QwertyStrictDigitSelect
+                {
+                    let mut candidate_buf = self.buffer.clone();
+                    candidate_buf.push(b as char);
+                    if self.engine.has_cantonese_match(&candidate_buf) {
+                        self.buffer = candidate_buf;
+                        self.refresh_candidates();
+                        return KeyAction::UpdateComposition(self.state());
+                    }
+                }
+                return self.select_candidate(digit_idx);
+            }
+
+            // Hyphen allowed mid-buffer for hyphenated English words if already composing
+            if b == b'-' && !self.buffer.is_empty() {
+                // '-' navigates previous page when candidates exist and '-' doesn't match
+                return self.prev_page();
+            }
+            if b == b'=' && !self.buffer.is_empty() {
+                return self.next_page();
+            }
+        }
+
+        if self.buffer.is_empty() {
+            return KeyAction::PassThrough;
+        }
+
+        match key {
+            " " | "Space" | "Spacebar" => {
+                if let Some(cand) = self.current_page_slice().get(self.highlighted) {
+                    let text = cand.text.clone();
+                    self.reset();
+                    KeyAction::Commit(text)
+                } else {
+                    let raw = self.buffer.clone();
+                    self.reset();
+                    KeyAction::Commit(format!("{raw} "))
+                }
+            }
+            "Enter" => {
+                let raw = self.buffer.clone();
+                self.reset();
+                KeyAction::Commit(raw)
+            }
+            "Escape" | "Esc" => {
+                self.reset();
+                KeyAction::UpdateComposition(self.state())
+            }
+            "Backspace" => {
+                self.buffer.pop();
+                if self.buffer.is_empty() {
+                    self.reset();
+                } else {
+                    self.refresh_candidates();
+                }
+                KeyAction::UpdateComposition(self.state())
+            }
+            "ArrowDown" => self.move_highlight(1),
+            "ArrowUp" => self.move_highlight(-1),
+            "Tab" => {
+                if event.shift {
+                    self.move_highlight(-1)
+                } else {
+                    self.move_highlight(1)
+                }
+            }
+            "ArrowRight" | "PageDown" => self.next_page(),
+            "ArrowLeft" | "PageUp" => self.prev_page(),
+            _ => KeyAction::PassThrough,
+        }
+    }
+
+    fn move_highlight(&mut self, delta: isize) -> KeyAction {
+        let page_size = self.engine.config().page_size.max(1);
+        let total = self.all_candidates.len();
+        if total == 0 {
+            return KeyAction::UpdateComposition(self.state());
+        }
+        let total_pages = total.div_ceil(page_size);
+        let abs_idx = self.page * page_size + self.highlighted;
+        let next_abs = if delta > 0 {
+            if abs_idx + 1 < total {
+                abs_idx + 1
+            } else {
+                0
+            }
+        } else if abs_idx > 0 {
+            abs_idx - 1
+        } else {
+            total - 1
+        };
+        self.page = (next_abs / page_size).min(total_pages.saturating_sub(1));
+        self.highlighted = next_abs % page_size;
+        KeyAction::UpdateComposition(self.state())
+    }
+
+    fn next_page(&mut self) -> KeyAction {
+        let page_size = self.engine.config().page_size.max(1);
+        let total_pages = self.all_candidates.len().div_ceil(page_size);
+        if total_pages > 1 {
+            self.page = (self.page + 1) % total_pages;
+            self.highlighted = 0;
+        }
+        KeyAction::UpdateComposition(self.state())
+    }
+
+    fn prev_page(&mut self) -> KeyAction {
+        let page_size = self.engine.config().page_size.max(1);
+        let total_pages = self.all_candidates.len().div_ceil(page_size);
+        if total_pages > 1 {
+            self.page = if self.page == 0 {
+                total_pages - 1
+            } else {
+                self.page - 1
+            };
+            self.highlighted = 0;
+        }
+        KeyAction::UpdateComposition(self.state())
+    }
+}
