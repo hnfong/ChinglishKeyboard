@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChinglishKeyboard Demo</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      max-width: 780px;
+      margin: 40px auto;
+      padding: 0 20px;
+      color: #18181b;
+      line-height: 1.5;
+    }
+    .card {
+      background: #fafafa;
+      border: 1px solid #e4e4e7;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    textarea, input[type="text"], input:not([type]) {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px 12px;
+      font-size: 16px;
+      border: 1px solid #d4d4d8;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    textarea { min-height: 110px; resize: vertical; }
+    code { background: #f4f4f5; padding: 2px 6px; border-radius: 4px; }
+    button {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #d4d4d8;
+      background: #ffffff;
+      cursor: pointer;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <h1>ChinglishKeyboard Drop-In Demo</h1>
+  <p>
+    Simultaneous <strong>English</strong> (<code>bicycle</code> → 單車),
+    <strong>Cangjie</strong> (<code>AB</code> → 明), and
+    <strong>Cantonese Jyutping</strong> (<code>nei5</code> / <code>neit</code> → 你, <code>daanqceq</code> → 單車).
+    Toggle with <code>Ctrl+Space</code> or the floating status bar.
+  </p>
+
+  <div class="card">
+    <label for="main-ta">Textarea</label>
+    <textarea id="main-ta" placeholder="Try typing: bicycle, AB, nei5, neit, daanqceq..."></textarea>
+
+    <label for="text-input">Input (type="text")</label>
+    <input id="text-input" type="text" placeholder="Single-line input[type=text]..." />
+
+    <label for="pw-input">Password input (should NOT attach IME)</label>
+    <input id="pw-input" type="password" placeholder="Ignored by ChinglishKeyboard" />
+  </div>
+
+  <div id="dynamic-area" class="card">
+    <button id="add-ta" type="button">+ Add Dynamic Textarea</button>
+  </div>
+
+  <script src="dist/chinglishkeyboard.js"></script>
+  <script>
+    document.getElementById("add-ta").addEventListener("click", () => {
+      const ta = document.createElement("textarea");
+      ta.placeholder = "Dynamically added textarea (auto-attached via MutationObserver)";
+      ta.style.marginTop = "10px";
+      document.getElementById("dynamic-area").appendChild(ta);
+    });
+  </script>
+</body>
+</html>

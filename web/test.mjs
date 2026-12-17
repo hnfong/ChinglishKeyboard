@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import vm from "node:vm";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const bundlePath = path.join(__dirname, "dist", "chinglishkeyboard.js");
+const bundleCode = fs.readFileSync(bundlePath, "utf-8");
+
+// Load bundle inside a minimal mocked global sandbox (no document -> tests exported helpers & WasmBridge)
+const sandbox = {
+  globalThis: null,
+  TextEncoder,
+  TextDecoder,
+  Uint8Array,
+  Promise,
+  Error,
+  JSON,
+  Math,
+  Number,
+  parseInt,
+};
+sandbox.globalThis = sandbox;
+vm.runInNewContext(bundleCode, sandbox);
+
+const ck = sandbox.ChinglishKeyboard;
+assert.ok(ck, "ChinglishKeyboard should be exported on globalThis");
+
+// 1. Test isEligibleField matching rules (<textarea> and <input type="text"> only)
+function fakeEl(tagName, typeAttr = null, extra = {}) {
+  return {
+    nodeType: 1,
+    tagName,
+    disabled: Boolean(extra.disabled),
+    readOnly: Boolean(extra.readOnly),
+    type: typeAttr || (tagName === "INPUT" ? "text" : ""),
+    getAttribute: (name) => (name === "type" ? typeAttr : null),
+  };
+}
+
+assert.equal(ck.isEligibleField(fakeEl("TEXTAREA")), true);
+assert.equal(ck.isEligibleField(fakeEl("textarea")), true);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "text")), true);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "TEXT")), true);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", null)), true); // bare <input> defaults to text
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "password")), false);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "checkbox")), false);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "number")), false);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "submit")), false);
+assert.equal(ck.isEligibleField(fakeEl("DIV")), false);
+assert.equal(ck.isEligibleField(fakeEl("TEXTAREA", null, { disabled: true })), false);
+assert.equal(ck.isEligibleField(fakeEl("INPUT", "text", { readOnly: true })), false);
+
+// 2. Test WasmBridge marshaling & all 3 tone modes with a mocked WASM export table
+function createMockWasm() {
+  const mem = new Uint8Array(65536);
+  let heapTop = 64;
+  let lastResultPtr = 0;
+  let lastResultLen = 0;
+  let toneMode = 1;
+  let enabled = true;
+  let sources = 7;
+  let buf = "";
+
+  const writeResult = (obj) => {
+    const encoded = new TextEncoder().encode(JSON.stringify(obj));
+    const ptr = heapTop;
+    heapTop += encoded.length + 1;
+    mem.set(encoded, ptr);
+    lastResultPtr = ptr;
+    lastResultLen = encoded.length;
+  };
+
+  const readUtf8 = (ptr, len) => new TextDecoder().decode(mem.subarray(ptr, ptr + len));
+
+  return {
+    memory: { buffer: mem.buffer },
+    ck_alloc(len) {
+      const p = heapTop;
+      heapTop += len + 8;
+      return p;
+    },
+    ck_dealloc() {},
+    ck_init(ptr, len) {
+      assert.ok(len > 0);
+      assert.equal(mem[ptr], 0x43); // 'C' from CKDT
+      writeResult({
+        type: "update",
+        state: {
+          raw_input: "",
+          page: 0,
+          total_pages: 0,
+          highlighted: 0,
+          enabled,
+          tone_mode: toneMode,
+          enabled_sources: sources,
+          candidates: [],
+        },
+      });
+      return 0;
+    },
+    ck_handle_key(ptr, len) {
+      const key = readUtf8(ptr, len);
+      buf += key.toLowerCase();
+      writeResult({
+        type: "update",
+        state: {
+          raw_input: buf,
+          page: 0,
+          total_pages: 1,
+          highlighted: 0,
+          enabled,
+          tone_mode: toneMode,
+          enabled_sources: sources,
+          candidates: [{ output_id: 1, text: "你", sources: 4, matched_key: "nei5", hint: "nei5", score: 100, exact: true }],
+        },
+      });
+      return 0;
+    },
+    ck_select_candidate() {
+      buf = "";
+      writeResult({ type: "commit", text: "你" });
+      return 0;
+    },
+    ck_query(ptr, len) {
+      const q = readUtf8(ptr, len);
+      writeResult([{ output_id: 2, text: q === "bicycle" ? "單車" : "明", sources: 1, matched_key: q, hint: q, score: 100, exact: true }]);
+      return 0;
+    },
+    ck_set_tone_mode(mode) {
+      toneMode = mode;
+      writeResult({
+        type: "update",
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+      });
+      return 0;
+    },
+    ck_set_enabled(en) {
+      enabled = Boolean(en);
+      writeResult({
+        type: "update",
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+      });
+      return 0;
+    },
+    ck_set_sources(mask) {
+      sources = mask;
+      writeResult({
+        type: "update",
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+      });
+      return 0;
+    },
+    ck_get_state() {
+      writeResult({
+        type: "update",
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+      });
+      return 0;
+    },
+    ck_reset() {
+      buf = "";
+      writeResult({
+        type: "update",
+        state: { raw_input: "", page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+      });
+      return 0;
+    },
+    ck_result_ptr: () => lastResultPtr,
+    ck_result_len: () => lastResultLen,
+  };
+}
+
+const bridge = new ck.WasmBridge();
+const initState = await bridge.loadFromBytes(
+  createMockWasm(),
+  new Uint8Array([0x43, 0x4b, 0x44, 0x54])
+);
+assert.equal(initState.state.tone_mode, 1);
+
+const qRes = bridge.query("bicycle", 5);
+assert.equal(qRes[0].text, "單車");
+
+const keyRes = bridge.handleKey("n");
+assert.equal(keyRes.state.raw_input, "n");
+assert.equal(keyRes.state.candidates[0].text, "你");
+
+const commitRes = bridge.selectCandidate(0);
+assert.equal(commitRes.type, "commit");
+assert.equal(commitRes.text, "你");
+
+for (const mode of [0, 1, 2]) {
+  const res = bridge.setToneMode(mode);
+  assert.equal(res.state.tone_mode, mode);
+}
+
+console.log("web/test.mjs: all assertions passed");
