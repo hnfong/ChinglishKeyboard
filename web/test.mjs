@@ -239,6 +239,11 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   const idxDaan = dcRes.indexOf("單車");
   assert.ok(idxDak > 0 && idxDong > idxDak && idxDaan > idxDong);
 
+  const meRes = realBridge.query("me", 10).map((c) => c.text);
+  assert.equal(meRes[0], "汞");
+  assert.equal(meRes[1], "我");
+  assert.equal(meRes[2], "咩");
+
   // Mode 2 (default): QWERTY + strict 1-9 candidate selection
   for (const ch of ["n", "e", "i"]) {
     realBridge.handleKey(ch);

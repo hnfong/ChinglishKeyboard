@@ -215,6 +215,17 @@ mod tests {
             sceneries.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
         );
 
+        let me_res = engine.query("me");
+        let me_texts: Vec<&str> = me_res.iter().map(|c| c.text.as_str()).collect();
+        println!("real query(\"me\") top8={:?}", &me_texts[..8.min(me_texts.len())]);
+        assert_eq!(me_texts[0], "汞");
+        assert_eq!(me_texts[1], "我");
+        assert_eq!(me_texts[2], "咩");
+        let idx_ngo = me_texts.iter().position(|&t| t == "我").unwrap();
+        let idx_gojan = me_texts.iter().position(|&t| t == "個人").unwrap();
+        let idx_bunjan = me_texts.iter().position(|&t| t == "本人").unwrap();
+        assert!(idx_ngo < idx_gojan && idx_gojan < idx_bunjan);
+
         for q in ["a", "nei"] {
             let t0 = Instant::now();
             let res = engine.query(q);

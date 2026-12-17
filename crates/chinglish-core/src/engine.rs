@@ -131,8 +131,9 @@ impl<'a> Engine<'a> {
                     let suffix_len = km.key.len().saturating_sub(variant.len()) as u64;
                     let variant_penalty: u64 =
                         if source == SourceKind::Cantonese && !is_literal_cantonese && km.exact {
-                            // Tiny tie-breaker only: literal exact matches tie-break ahead of expanded variants.
-                            1
+                            // Prefer literal exact matches (and high-frequency exact English/Cantonese)
+                            // over accidental indirect qwerty expansions like "me" -> "m3" (嗯).
+                            200_000
                         } else {
                             0
                         };

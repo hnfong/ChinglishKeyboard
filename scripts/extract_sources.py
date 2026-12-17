@@ -5,6 +5,7 @@ import argparse
 import collections
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -78,6 +79,13 @@ def char_weight(
         boost = min(600, int((freq ** 0.5) * 45))
         w += boost
     return w
+
+
+def freq_score(cnt: int) -> int:
+    """Unified monotonic frequency score across English & Cantonese (0..~39,200)."""
+    if cnt <= 0:
+        return 0
+    return int(math.log1p(cnt) * 3500) + min(cnt, 500)
 
 
 def load_word_counts(path: str) -> dict:
@@ -201,8 +209,15 @@ def main():
 
     for norm_key, is_stemmed, cell_idx, var_idx, word, score in raw_english_items:
         pos_bonus = max(0, 18 - cell_idx) + max(0, 9 - var_idx * 3)
-        freq_bonus = min(40, int((word_freq[word] ** 0.5) * 6))
-        eng_weight = 100_000 + score * 10 + (0 if is_stemmed else 60) + pos_bonus + freq_bonus
+        wc = word_counts.get(word, 0)
+        rel_scale = (max(0, min(score, 100)) / 100.0) ** 3
+        eng_weight = (
+            100_000
+            + score * 200
+            + int(rel_scale * freq_score(wc))
+            + (0 if is_stemmed else 60)
+            + pos_bonus
+        )
         emit_key = f"!{norm_key}" if is_stemmed else norm_key
 
         ek = (emit_key, word)
@@ -221,14 +236,16 @@ def main():
             if len(ch) != 1 or ord(ch) < 0x2000:
                 continue
             jyutping_chars += 1
-            base_w = char_weight(ch, corpus_freq, hk_glyph, grade_level, core_2020)
+            cw = char_weight(ch, corpus_freq, hk_glyph, grade_level, core_2020)
+            f_score = freq_score(word_counts.get(ch, 0))
             for idx, jp_raw in enumerate(row[1:]):
                 jp = jp_raw.strip().lower()
                 if not SYLLABLE_RE.match(jp):
                     continue
                 order_bonus = max(0, 40 - idx * 8)
-                w_toned = 200_000 + base_w + order_bonus
-                w_toneless = 100_000 + base_w + order_bonus
+                base_w = f_score + (cw // 2) + order_bonus
+                w_toned = 121_500 + base_w
+                w_toneless = 120_000 + base_w
                 if w_toned > cantonese_entries.get((jp, ch), 0):
                     cantonese_entries[(jp, ch)] = w_toned
                 tl = jp[:-1]
@@ -253,7 +270,7 @@ def main():
             cnt = word_counts.get(word, word_counts.get(raw_w, 0))
             if is_variant:
                 cnt = (cnt * 85) // 100
-            cnt_score = min(cnt, 90_000)
+            f_score = freq_score(cnt)
 
             matched_any = False
             for idx, jp_raw in enumerate(row[1:]):
@@ -267,9 +284,9 @@ def main():
 
                 # Slight preference for primary reading order if wordcounts tie
                 tie = max(0, 10 - idx * 2)
-                w_full = 200_000 + cnt_score + tie
-                w_tl = 100_000 + cnt_score + tie
-                w_init = 10_000 + cnt_score + tie
+                w_full = 121_500 + f_score + tie
+                w_tl = 120_000 + f_score + tie
+                w_init = 10_000 + f_score + tie
 
                 if w_full > cantonese_entries.get((full_toned, word), 0):
                     cantonese_entries[(full_toned, word)] = w_full
@@ -285,7 +302,9 @@ def main():
     for ch, code in cangjie_map.items():
         if not code or not code.isalpha():
             continue
-        w = char_weight(ch, corpus_freq, hk_glyph, grade_level, core_2020)
+        w = char_weight(ch, corpus_freq, hk_glyph, grade_level, core_2020) + freq_score(
+            word_counts.get(ch, 0)
+        )
         ck = (code, ch)
         if w > cangjie_entries.get(ck, 0):
             cangjie_entries[ck] = w
