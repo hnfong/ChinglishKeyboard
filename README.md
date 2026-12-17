@@ -69,14 +69,13 @@ Type system-wide in any macOS app with zero browser dependency:
 ## macOS Installation & Usage
 
 ### Install
-On a fresh checkout (compile the dictionary once if not built yet, then build & install the macOS Input Method into `~/Library/Input Methods/`):
+Build and install the macOS Input Method into `~/Library/Input Methods/` with a single command:
 
 ```sh
-make extract dict        # Build the dictionary (needed once after clone)
 make local-install-mac   # Build ChinglishKeyboard.app, install it, and restart the IME
 ```
 
-If you only want to build the app bundle without installing it, run `make macos`.
+*(First run also compiles the dictionary automatically if it hasn't been built yet.)* If you only want to build the app bundle without installing it, run `make macos`.
 
 ### Enable in System Settings
 1. Open **System Settings → Keyboard → Text Input → Input Sources → Edit…**

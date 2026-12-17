@@ -50,7 +50,10 @@ test: tmp
 	cargo test --release -p chinglish-dict-builder -- --nocapture
 	node web/test.mjs
 
-test-swift: ffi
+$(COMPILED_DIR)/chinglish.ckdict:
+	$(MAKE) extract dict
+
+test-swift: ffi $(COMPILED_DIR)/chinglish.ckdict
 	@mkdir -p apple/ChinglishKit/.build "$(TMPDIR)/swift-cache"
 	swiftc -O \
 		-module-cache-path "$(TMPDIR)/swift-cache" \
@@ -73,7 +76,7 @@ test-swift: ffi
 		apple/ChinglishKit/Tests/run_tests.swift
 	./apple/ChinglishKit/.build/run_tests "$(COMPILED_DIR)/chinglish.ckdict"
 
-macos: ffi
+macos: ffi $(COMPILED_DIR)/chinglish.ckdict
 	bash apple/macOS/build.sh
 
 local-install-mac: macos
