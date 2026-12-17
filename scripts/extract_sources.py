@@ -207,13 +207,23 @@ def main():
     english_entries = {}  # (key, output) -> weight
     cantonese_entries = {}  # (key, output) -> weight
 
+    # existingwordcount.csv aggregates total corpus frequency across ALL senses of a word or
+    # character. Single-character Chinese entries are often polysemous or bound morphemes
+    # (e.g., 死, 良, 爛 appearing with score=100 under "very" from idioms like 熱死 / 良久),
+    # which inflates their raw corpus count relative to dedicated multi-character translations
+    # like 非常, 十分, and 實在. Applying a slight -3 penalty on the englishindex score for
+    # single-character English->Chinese outputs nudges dedicated multi-character words up while
+    # keeping genuinely dominant single-character translations (我, 你, 水, 車) near the top.
+    SINGLE_CHAR_ENG_SCORE_PENALTY = 3
+
     for norm_key, is_stemmed, cell_idx, var_idx, word, score in raw_english_items:
         pos_bonus = max(0, 18 - cell_idx) + max(0, 9 - var_idx * 3)
         wc = word_counts.get(word, 0)
-        rel_scale = (max(0, min(score, 100)) / 100.0) ** 3
+        eff_score = max(0, score - SINGLE_CHAR_ENG_SCORE_PENALTY) if len(word) == 1 else score
+        rel_scale = (min(eff_score, 100) / 100.0) ** 3
         eng_weight = (
             100_000
-            + score * 200
+            + eff_score * 200
             + int(rel_scale * freq_score(wc))
             + (0 if is_stemmed else 60)
             + pos_bonus
