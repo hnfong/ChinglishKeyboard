@@ -292,4 +292,24 @@ impl<'a> Engine<'a> {
         }
         false
     }
+
+    /// Returns `Some(text)` if Cangjie is enabled and `raw_query` has an exact Cangjie
+    /// match with a single unambiguous output (`cand_count == 1`).
+    pub fn unique_cangjie_exact(&self, raw_query: &str) -> Option<String> {
+        if (self.config.enabled_sources & SourceKind::Cangjie.bit()) == 0 {
+            return None;
+        }
+        let q = raw_query.trim().to_ascii_lowercase();
+        if q.is_empty() || q.len() > 5 || !q.bytes().all(|b| b.is_ascii_lowercase()) {
+            return None;
+        }
+        let km = self.dict.query_source_exact(SourceKind::Cangjie, &q)?;
+        if km.cand_count != 1 {
+            return None;
+        }
+        let postings = self.dict.postings_for(&km);
+        let post = postings.first()?;
+        let (text, _) = self.dict.output_str(post.output_id)?;
+        Some(text.to_string())
+    }
 }

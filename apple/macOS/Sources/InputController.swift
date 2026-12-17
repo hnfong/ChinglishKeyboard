@@ -92,7 +92,7 @@ final class ChinglishInputController: IMKInputController {
 
         let shift = flags.contains(.shift)
         let action = session.handleKey(keyName, shift: shift)
-        return applyAction(action, client: client, forceShowPopup: isNavigationKey(keyName))
+        return applyAction(action, client: client, forceShowPopup: shouldForceShowPopup(keyName))
     }
 
     override func menu() -> NSMenu! {
@@ -117,9 +117,9 @@ final class ChinglishInputController: IMKInputController {
         pendingState = nil
     }
 
-    private func isNavigationKey(_ key: String) -> Bool {
+    private func shouldForceShowPopup(_ key: String) -> Bool {
         switch key {
-        case "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "PageUp", "PageDown", "-", "=":
+        case " ", "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "PageUp", "PageDown", "-", "=":
             return true
         default:
             return false

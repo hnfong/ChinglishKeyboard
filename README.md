@@ -48,7 +48,7 @@ Type Chinese punctuation directly without breaking your flow:
 
 ### 5. Effortless "Chinglish" Flow
 - Press **`Enter`** to commit your raw English text as-is (or commit the highlighted Chinese candidate if you navigated the popup with arrow keys).
-- Press **`Space`** to commit the highlighted Chinese candidate.
+- Press **`Space`** to commit an unambiguous Cangjie match immediately — otherwise open the candidate popup (when multiple or non-Cangjie matches exist, Space does not commit once the popup is open).
 - Press **`Ctrl+Space`** (or click **`中 / EN`**) to toggle the IME on or off.
 - Toggle **`EN`**, **`倉`**, or **`粵`** individually in the floating status bar whenever you want to focus on a subset of schemes.
 
@@ -97,7 +97,7 @@ make local-install-mac   # Build ChinglishKeyboard.app, install it, and restart 
    *(If macOS does not show a newly installed input method right away, log out and log back in, or remove and re-add it if updating an older version cached an old name/icon.)*
 
 ### Keys & Navigation
-- **`Space`**: Commit the highlighted candidate (`#1` by default).
+- **`Space`**: Commit an unambiguous Cangjie match immediately; otherwise open the candidate popup so you can choose a candidate (no-op once the popup is open).
 - **`1`–`9`**: Commit candidate 1–9 on the current page.
 - **`↑` / `↓` or `Tab`**: Move highlight up/down through candidates (shows the popup immediately).
 - **`←` / `→`, `PageUp` / `PageDown`, `-` / `=`**: Previous / next candidate page.

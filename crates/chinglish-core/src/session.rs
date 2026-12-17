@@ -244,14 +244,14 @@ impl<'a> ImeSession<'a> {
 
         match key {
             " " | "Space" | "Spacebar" => {
-                if let Some(cand) = self.current_page_slice().get(self.highlighted) {
-                    let text = cand.text.clone();
+                if let Some(text) = self.engine.unique_cangjie_exact(&self.buffer) {
                     self.reset();
                     KeyAction::Commit(text)
                 } else {
-                    let raw = self.buffer.clone();
-                    self.reset();
-                    KeyAction::Commit(format!("{raw} "))
+                    // Ambiguous Cangjie (2+ exact matches) or non-Cangjie input:
+                    // do not commit; return UpdateComposition so UI shows the popup
+                    // (or remains a no-op if the popup is already visible).
+                    KeyAction::UpdateComposition(self.state())
                 }
             }
             "Enter" => {

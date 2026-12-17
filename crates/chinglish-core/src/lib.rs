@@ -270,10 +270,11 @@ mod tests {
             s2.handle_key(KeyEvent::simple(ch));
         }
         assert_eq!(s2.state().candidates[0].text, "你");
-        assert_eq!(
+        assert!(matches!(
             s2.handle_key(KeyEvent::simple(" ")),
-            KeyAction::Commit("你".to_string())
-        );
+            KeyAction::UpdateComposition(_)
+        ));
+        assert_eq!(s2.select_candidate(0), KeyAction::Commit("你".to_string()));
 
         // Mode 1: QwertyAndContextDigits
         let mut cfg1 = EngineConfig::default();
@@ -290,10 +291,11 @@ mod tests {
             }
             other => panic!("expected UpdateComposition, got {other:?}"),
         }
-        assert_eq!(
+        assert!(matches!(
             s1.handle_key(KeyEvent::simple(" ")),
-            KeyAction::Commit("你".to_string())
-        );
+            KeyAction::UpdateComposition(_)
+        ));
+        assert_eq!(s1.select_candidate(0), KeyAction::Commit("你".to_string()));
 
         for ch in ["n", "e", "i"] {
             s1.handle_key(KeyEvent::simple(ch));
@@ -446,6 +448,69 @@ mod tests {
             s.handle_key(KeyEvent::simple("Enter")),
             KeyAction::Commit("bicycle".to_string())
         );
+    }
+
+    #[test]
+    fn test_space_unambiguous_cangjie_vs_ambiguous() {
+        let blob = build_test_ckdict(
+            &[("bicycle", "單車", 1000)],
+            &[
+                ("ab", "明", 1000),
+                ("a", "日", 1000),
+                ("a", "曰", 500),
+            ],
+            &[("ab", "阿爸", 900)],
+        );
+        let dict = Dictionary::from_bytes(&blob).unwrap();
+        let mut s = ImeSession::new(Engine::new(&dict, EngineConfig::default()));
+
+        // Unique Cangjie ("ab" -> "明") commits immediately on Space even if Cantonese also matches "ab".
+        for ch in ["a", "b"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("明".to_string())
+        );
+
+        // Ambiguous Cangjie ("a" -> "日", "曰") does not commit on Space (even repeatedly).
+        s.handle_key(KeyEvent::simple("a"));
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("1")),
+            KeyAction::Commit("日".to_string())
+        );
+
+        // Non-Cangjie ("bicycle") does not commit on Space (even repeatedly).
+        for ch in ["b", "i", "c", "y", "c", "l", "e"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
+        s.reset();
+
+        // With Cangjie disabled, "ab" no longer commits on Space.
+        s.set_sources(SOURCE_ENGLISH | SOURCE_CANTONESE);
+        for ch in ["a", "b"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
     }
 
     #[test]

@@ -303,6 +303,29 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   }
   assert.deepEqual(realBridge.handleKey("."), { type: "commit", text: "單車。" });
 
+  // Space behavior: unambiguous Cangjie commits; ambiguous Cangjie & non-Cangjie stay open
+  for (const ch of "ab") {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey(" "), { type: "commit", text: "明" });
+
+  for (const ch of "zxab") {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey(" "), { type: "commit", text: "，" });
+
+  realBridge.handleKey("a");
+  assert.equal(realBridge.handleKey(" ").type, "update");
+  assert.equal(realBridge.handleKey(" ").type, "update");
+  assert.deepEqual(realBridge.handleKey("1"), { type: "commit", text: "日" });
+
+  for (const ch of "bicycle") {
+    realBridge.handleKey(ch);
+  }
+  assert.equal(realBridge.handleKey(" ").type, "update");
+  assert.equal(realBridge.handleKey(" ").type, "update");
+  realBridge.reset();
+
   realBridge.setToneMode(2);
   for (const ch of "neit") {
     realBridge.handleKey(ch);

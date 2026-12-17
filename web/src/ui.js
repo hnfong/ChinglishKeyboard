@@ -303,7 +303,7 @@ class CandidatePopupUI {
       </div>
       ${listHtml}
       <div class="ck-footer">
-        <span>Space: commit · Enter: raw · Esc: clear</span>
+        <span>1–9 / ↑↓+Enter: select · Space: 倉頡 · Enter: raw · Esc: clear</span>
         <span>↑↓ / - =</span>
       </div>
     `;

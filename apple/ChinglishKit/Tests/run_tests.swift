@@ -55,6 +55,30 @@ do {
     _ = session.handleKey("ArrowDown")
     assert(session.handleKey("Enter") == .commit("我"), "me + ArrowDown + Enter -> 我")
 
+    // Space: unambiguous Cangjie commits immediately; ambiguous Cangjie & non-Cangjie stay open
+    for ch in "ab" { _ = session.handleKey(String(ch)) }
+    assert(session.handleKey(" ") == .commit("明"), "unique Cangjie ab + Space -> 明")
+    _ = session.handleKey("a")
+    guard case .update = session.handleKey(" ") else {
+        assert(false, "ambiguous Cangjie a + Space must stay open")
+        exit(1)
+    }
+    guard case .update = session.handleKey(" ") else {
+        assert(false, "ambiguous Cangjie a + second Space must remain no-op")
+        exit(1)
+    }
+    assert(session.handleKey("1") == .commit("日"), "a + Space + 1 -> 日")
+    for ch in "bicycle" { _ = session.handleKey(String(ch)) }
+    guard case .update = session.handleKey(" ") else {
+        assert(false, "English bicycle + Space must stay open")
+        exit(1)
+    }
+    guard case .update = session.handleKey(" ") else {
+        assert(false, "English bicycle + second Space must remain no-op")
+        exit(1)
+    }
+    session.reset()
+
     // Toggle fullWidthPunct off
     session.setFullWidthPunct(false)
     assert(session.handleKey(",") == .passThrough, "half-width comma passes through")
