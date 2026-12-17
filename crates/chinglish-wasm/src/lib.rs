@@ -321,6 +321,7 @@ mod tests {
         }
         assert_eq!(ck_init(buf, bytes.len()), 0);
         ck_dealloc(buf, bytes.len());
+        assert!(read_last_json().contains("\"tone_mode\":2"));
 
         // Direct query
         let q = b"bicycle";
@@ -335,20 +336,28 @@ mod tests {
         assert_eq!(ck_select_candidate(0), 0);
         assert_eq!(read_last_json(), "{\"type\":\"commit\",\"text\":\"明\"}");
 
-        // Default mode: qwerty 'neit' -> 你
+        // Default mode is Mode 2: qwerty + strict digit select
+        for k in ["n", "e", "i"] {
+            assert_eq!(ck_handle_key(k.as_ptr(), k.len(), 0, 0, 0, 0), 0);
+        }
+        assert_eq!(ck_handle_key(b"1".as_ptr(), 1, 0, 0, 0, 0), 0);
+        assert_eq!(read_last_json(), "{\"type\":\"commit\",\"text\":\"你\"}");
+
+        // Mode 2 still supports qwerty tones
         for k in ["n", "e", "i", "t"] {
             assert_eq!(ck_handle_key(k.as_ptr(), k.len(), 0, 0, 0, 0), 0);
         }
         assert!(read_last_json().contains("你"));
         assert_eq!(ck_reset(), 0);
 
-        // Mode 2: qwerty + strict digit select
-        assert_eq!(ck_set_tone_mode(2), 0);
-        for k in ["n", "e", "i"] {
+        // Mode 1: qwerty + context-aware 1-6
+        assert_eq!(ck_set_tone_mode(1), 0);
+        for k in ["n", "e", "i", "5"] {
             assert_eq!(ck_handle_key(k.as_ptr(), k.len(), 0, 0, 0, 0), 0);
         }
-        assert_eq!(ck_handle_key(b"1".as_ptr(), 1, 0, 0, 0, 0), 0);
-        assert_eq!(read_last_json(), "{\"type\":\"commit\",\"text\":\"你\"}");
+        assert!(read_last_json().contains("\"raw_input\":\"nei5\""));
+        assert!(read_last_json().contains("你"));
+        assert_eq!(ck_reset(), 0);
 
         // Mode 0: disabled qwerty
         assert_eq!(ck_set_tone_mode(0), 0);

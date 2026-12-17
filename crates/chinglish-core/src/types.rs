@@ -67,7 +67,7 @@ impl ToneInputMode {
 
 impl Default for ToneInputMode {
     fn default() -> Self {
-        Self::QwertyAndContextDigits
+        Self::QwertyStrictDigitSelect
     }
 }
 
@@ -86,7 +86,7 @@ impl Default for EngineConfig {
         Self {
             enabled_sources: SOURCE_ALL,
             source_weights: [100, 100, 100],
-            tone_mode: ToneInputMode::QwertyAndContextDigits,
+            tone_mode: ToneInputMode::QwertyStrictDigitSelect,
             page_size: 9,
             max_candidates: 45,
         }

@@ -70,7 +70,16 @@ impl<'a> Engine<'a> {
                 for km in matches {
                     let postings = self.dict.postings_for(&km);
                     let suffix_len = km.key.len().saturating_sub(variant.len()) as u64;
-                    let exact_bonus: u64 = if km.exact { 1_000_000_000 } else { 0 };
+                    let exact_bonus: u64 = if km.exact {
+                        if source == SourceKind::Cangjie {
+                            // Full Cangjie matches always take highest priority.
+                            2_000_000_000
+                        } else {
+                            1_000_000_000
+                        }
+                    } else {
+                        0
+                    };
                     let variant_penalty: u64 = if source == SourceKind::Cantonese
                         && !is_literal_cantonese
                         && km.exact

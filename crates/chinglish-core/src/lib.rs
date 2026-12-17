@@ -234,11 +234,49 @@ mod tests {
     }
 
     #[test]
+    fn test_cangjie_exact_always_highest_priority() {
+        let blob = build_test_ckdict(
+            &[("ab", "英詞", 50_000)],
+            &[("ab", "明", 100)],
+            &[("ab", "粵詞", 50_000)],
+        );
+        let dict = Dictionary::from_bytes(&blob).unwrap();
+        let engine = Engine::new(&dict, EngineConfig::default());
+        let res = engine.query("ab");
+        assert_eq!(res[0].text, "明");
+        assert!(res[0].sources & SOURCE_CANGJIE != 0);
+    }
+
+    #[test]
     fn test_tone_modes_and_candidate_selection() {
+        assert_eq!(ToneInputMode::default(), ToneInputMode::QwertyStrictDigitSelect);
+
         let data = sample_bytes();
         let dict = Dictionary::from_bytes(&data).unwrap();
 
-        let mut s1 = ImeSession::new(Engine::new(&dict, EngineConfig::default()));
+        // Default is Mode 2: QwertyStrictDigitSelect (1-9 always selects; qwerty handles tones)
+        let mut s2 = ImeSession::new(Engine::new(&dict, EngineConfig::default()));
+        assert_eq!(s2.state().tone_mode, ToneInputMode::QwertyStrictDigitSelect);
+        for ch in ["n", "e", "i"] {
+            s2.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s2.handle_key(KeyEvent::simple("1")),
+            KeyAction::Commit("你".to_string())
+        );
+        for ch in ["n", "e", "i", "t"] {
+            s2.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(s2.state().candidates[0].text, "你");
+        assert_eq!(
+            s2.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("你".to_string())
+        );
+
+        // Mode 1: QwertyAndContextDigits
+        let mut cfg1 = EngineConfig::default();
+        cfg1.tone_mode = ToneInputMode::QwertyAndContextDigits;
+        let mut s1 = ImeSession::new(Engine::new(&dict, cfg1));
         for ch in ["n", "e", "i"] {
             s1.handle_key(KeyEvent::simple(ch));
         }
@@ -263,21 +301,7 @@ mod tests {
             KeyAction::Commit("你".to_string())
         );
 
-        let mut cfg2 = EngineConfig::default();
-        cfg2.tone_mode = ToneInputMode::QwertyStrictDigitSelect;
-        let mut s2 = ImeSession::new(Engine::new(&dict, cfg2));
-        for ch in ["n", "e", "i"] {
-            s2.handle_key(KeyEvent::simple(ch));
-        }
-        assert_eq!(
-            s2.handle_key(KeyEvent::simple("1")),
-            KeyAction::Commit("你".to_string())
-        );
-        for ch in ["n", "e", "i", "t"] {
-            s2.handle_key(KeyEvent::simple(ch));
-        }
-        assert_eq!(s2.state().candidates[0].text, "你");
-
+        // Mode 0: Disabled qwerty
         let mut cfg0 = EngineConfig::default();
         cfg0.tone_mode = ToneInputMode::Disabled;
         let mut s0 = ImeSession::new(Engine::new(&dict, cfg0));
