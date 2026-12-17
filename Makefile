@@ -1,4 +1,4 @@
-.PHONY: all tmp extract dict wasm ffi web test test-swift macos macos-install-help query serve clean
+.PHONY: all tmp extract dict wasm ffi web test test-swift macos local-install-mac macos-install-help query serve clean
 
 export TMPDIR := $(CURDIR)/tmp
 
@@ -75,6 +75,12 @@ test-swift: ffi
 
 macos: ffi
 	bash apple/macOS/build.sh
+
+local-install-mac: macos
+	mkdir -p "$(HOME)/Library/Input Methods"
+	rm -rf "$(HOME)/Library/Input Methods/ChinglishKeyboard.app"
+	cp -R apple/macOS/build/ChinglishKeyboard.app "$(HOME)/Library/Input Methods/"
+	killall ChinglishKeyboard 2>/dev/null || true
 
 macos-install-help:
 	@echo "To install ChinglishKeyboard on macOS:"
