@@ -59,11 +59,58 @@ Drop a single script tag into any webpage and it automatically works across all 
 <script src="dist/chinglishkeyboard.js"></script>
 ```
 
+### 7. Native macOS Input Method (with Smart Cangjie Flow)
+Type system-wide in any macOS app with zero browser dependency:
+- **Zero-flicker popup delay**: Candidate popup waits `200 ms` after your last keystroke (configurable in Settings), so experienced Cangjie typists can type fast and hit **`Space`** without any popup distraction.
+- **Inline Cangjie radicals**: Before the popup appears, `≤ 5` ASCII letters render live as Cangjie radicals (`a` → `日`, `b` → `月`) right at your text cursor — automatically switching to Latin once input exceeds 5 letters or when the candidate popup opens.
+
+---
+
+## macOS Installation & Usage
+
+### Install
+On a fresh checkout (compile the dictionary once if not built yet, then build & install the macOS Input Method into `~/Library/Input Methods/`):
+
+```sh
+make extract dict        # Build the dictionary (needed once after clone)
+make local-install-mac   # Build ChinglishKeyboard.app, install it, and restart the IME
+```
+
+If you only want to build the app bundle without installing it, run `make macos`.
+
+### Enable in System Settings
+1. Open **System Settings → Keyboard → Text Input → Input Sources → Edit…**
+2. Click **`+`**, search for **Chinglish**, and add it.
+   *(If macOS does not show a newly installed input method right away, log out and log back in, or remove and re-add it if updating an older version cached an old name/icon.)*
+
+### Keys & Navigation
+- **`Space`**: Commit the highlighted candidate (`#1` by default).
+- **`1`–`9`**: Commit candidate 1–9 on the current page.
+- **`↑` / `↓` or `Tab`**: Move highlight up/down through candidates (shows the popup immediately).
+- **`←` / `→`, `PageUp` / `PageDown`, `-` / `=`**: Previous / next candidate page.
+- **`Enter`**: Commit your raw English input as-is — or commit the highlighted candidate if you navigated with arrow keys.
+- **`Esc`**: Clear the current composition.
+
+### Settings
+Click the **`中`** input source icon in the macOS menu bar and choose **ChinglishKeyboard Settings…** to configure:
+- **Cantonese Tone Input** (`QWERTY Tones (1-9 Select)`, `QWERTY + Context 1-6`, or `1-6 Tones Only (No QWERTY)`)
+- **Enabled Dictionaries** (`English (EN)`, `Cangjie (倉)`, `Cantonese Jyutping (粵)`)
+- **Full-width Chinese punctuation** (`，。？！`)
+- **Candidate Popup Delay** (`Instant 0 ms` up to `1000 ms`, default `200 ms`)
+
+### Update & Uninstall
+- **Update**: Pull the latest changes and run `make local-install-mac`.
+- **Uninstall**: Remove **Chinglish** in **System Settings → Keyboard → Input Sources**, then run:
+  ```sh
+  rm -rf ~/Library/Input\ Methods/ChinglishKeyboard.app && killall ChinglishKeyboard || true
+  ```
+
 ---
 
 ## Quick Start
 
 ```sh
-make all     # Build everything and run all checks
-make serve   # Open http://localhost:8000/demo.html to try it in your browser
+make all                 # Extract data, compile dictionary, build WASM + Web, and run all tests
+make serve               # Open http://localhost:8000/demo.html to try the Web IME
+make local-install-mac   # Build & install the native macOS Input Method
 ```
