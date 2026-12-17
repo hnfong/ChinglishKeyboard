@@ -333,8 +333,8 @@ mod tests {
             (":", "："),
             ("(", "（"),
             (")", "）"),
-            ("[", "「"),
-            ("]", "」"),
+            ("[", "【"),
+            ("]", "】"),
             ("{", "『"),
             ("}", "』"),
             ("\\", "、"),
@@ -393,6 +393,59 @@ mod tests {
         s.set_full_width_punct(true);
         s.set_enabled(false);
         assert_eq!(s.handle_key(KeyEvent::simple(".")), KeyAction::PassThrough);
+    }
+
+    #[test]
+    fn test_enter_commits_raw_or_arrow_selected_candidate() {
+        let data = sample_bytes();
+        let dict = Dictionary::from_bytes(&data).unwrap();
+        let mut s = ImeSession::new(Engine::new(&dict, EngineConfig::default()));
+
+        // Untouched composition: Enter commits raw Latin text.
+        for ch in ["b", "i", "c", "y", "c", "l", "e"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("Enter")),
+            KeyAction::Commit("bicycle".to_string())
+        );
+
+        // ArrowDown then Enter commits the highlighted candidate.
+        for ch in ["b", "i", "c", "y"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        let st_down = match s.handle_key(KeyEvent::simple("ArrowDown")) {
+            KeyAction::UpdateComposition(st) => st,
+            other => panic!("expected UpdateComposition, got {other:?}"),
+        };
+        assert_eq!(st_down.highlighted, 1);
+        let second = st_down.candidates[1].text.clone();
+        assert_eq!(s.handle_key(KeyEvent::simple("Enter")), KeyAction::Commit(second));
+
+        // Navigating down then back up to index 0 still counts as selected -> commits #1.
+        for ch in ["b", "i", "c", "y"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        s.handle_key(KeyEvent::simple("ArrowDown"));
+        s.handle_key(KeyEvent::simple("ArrowUp"));
+        assert_eq!(s.state().highlighted, 0);
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("Enter")),
+            KeyAction::Commit("單車".to_string())
+        );
+
+        // Typing another letter after ArrowDown resets selection -> Enter commits raw input.
+        for ch in ["b", "i", "c", "y"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        s.handle_key(KeyEvent::simple("ArrowDown"));
+        for ch in ["c", "l", "e"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("Enter")),
+            KeyAction::Commit("bicycle".to_string())
+        );
     }
 
     #[test]

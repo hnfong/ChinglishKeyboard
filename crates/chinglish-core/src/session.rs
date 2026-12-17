@@ -12,6 +12,7 @@ pub struct ImeSession<'a> {
     all_candidates: Vec<Candidate>,
     page: usize,
     highlighted: usize,
+    selection_touched: bool,
     enabled: bool,
     double_quote_open: bool,
     single_quote_open: bool,
@@ -25,6 +26,7 @@ impl<'a> ImeSession<'a> {
             all_candidates: Vec::new(),
             page: 0,
             highlighted: 0,
+            selection_touched: false,
             enabled: true,
             double_quote_open: false,
             single_quote_open: false,
@@ -91,6 +93,7 @@ impl<'a> ImeSession<'a> {
         self.all_candidates.clear();
         self.page = 0;
         self.highlighted = 0;
+        self.selection_touched = false;
     }
 
     pub fn state(&self) -> CompositionState {
@@ -126,6 +129,7 @@ impl<'a> ImeSession<'a> {
         self.all_candidates = self.engine.query(&self.buffer);
         self.page = 0;
         self.highlighted = 0;
+        self.selection_touched = false;
     }
 
     fn current_page_slice(&self) -> &[Candidate] {
@@ -251,6 +255,13 @@ impl<'a> ImeSession<'a> {
                 }
             }
             "Enter" => {
+                if self.selection_touched {
+                    if let Some(cand) = self.current_page_slice().get(self.highlighted) {
+                        let text = cand.text.clone();
+                        self.reset();
+                        return KeyAction::Commit(text);
+                    }
+                }
                 let raw = self.buffer.clone();
                 self.reset();
                 KeyAction::Commit(raw)
@@ -304,6 +315,7 @@ impl<'a> ImeSession<'a> {
         };
         self.page = (next_abs / page_size).min(total_pages.saturating_sub(1));
         self.highlighted = next_abs % page_size;
+        self.selection_touched = true;
         KeyAction::UpdateComposition(self.state())
     }
 
@@ -313,6 +325,7 @@ impl<'a> ImeSession<'a> {
         if total_pages > 1 {
             self.page = (self.page + 1) % total_pages;
             self.highlighted = 0;
+            self.selection_touched = true;
         }
         KeyAction::UpdateComposition(self.state())
     }
@@ -327,6 +340,7 @@ impl<'a> ImeSession<'a> {
                 self.page - 1
             };
             self.highlighted = 0;
+            self.selection_touched = true;
         }
         KeyAction::UpdateComposition(self.state())
     }
@@ -365,8 +379,8 @@ impl<'a> ImeSession<'a> {
             b':' => Some("："),
             b'(' => Some("（"),
             b')' => Some("）"),
-            b'[' => Some("「"),
-            b']' => Some("」"),
+            b'[' => Some("【"),
+            b']' => Some("】"),
             b'{' => Some("『"),
             b'}' => Some("』"),
             b'\\' => Some("、"),

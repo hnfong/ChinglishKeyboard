@@ -43,8 +43,17 @@ do {
 
     // Direct punctuation + auto-commit ('bicycle.' -> '單車。')
     assert(session.handleKey(",") == .commit("，"), "comma -> ，")
+    assert(session.handleKey("[") == .commit("【"), "[ -> 【")
+    assert(session.handleKey("]") == .commit("】"), "] -> 】")
     for ch in "bicycle" { _ = session.handleKey(String(ch)) }
     assert(session.handleKey(".") == .commit("單車。"), "bicycle. -> 單車。")
+
+    // Enter commits raw untouched input, or highlighted candidate after ArrowDown
+    for ch in "me" { _ = session.handleKey(String(ch)) }
+    assert(session.handleKey("Enter") == .commit("me"), "untouched me + Enter -> me")
+    for ch in "me" { _ = session.handleKey(String(ch)) }
+    _ = session.handleKey("ArrowDown")
+    assert(session.handleKey("Enter") == .commit("我"), "me + ArrowDown + Enter -> 我")
 
     // Toggle fullWidthPunct off
     session.setFullWidthPunct(false)

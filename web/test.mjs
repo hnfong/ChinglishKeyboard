@@ -283,9 +283,20 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   // Direct full-width Chinese punctuation & auto-commit + toggle
   assert.deepEqual(realBridge.handleKey(","), { type: "commit", text: "，" });
   assert.deepEqual(realBridge.handleKey("."), { type: "commit", text: "。" });
-  assert.deepEqual(realBridge.handleKey("["), { type: "commit", text: "「" });
-  assert.deepEqual(realBridge.handleKey("]"), { type: "commit", text: "」" });
+  assert.deepEqual(realBridge.handleKey("["), { type: "commit", text: "【" });
+  assert.deepEqual(realBridge.handleKey("]"), { type: "commit", text: "】" });
   assert.deepEqual(realBridge.handleKey("\\"), { type: "commit", text: "、" });
+
+  for (const ch of "me") {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey("Enter"), { type: "commit", text: "me" });
+
+  for (const ch of "me") {
+    realBridge.handleKey(ch);
+  }
+  realBridge.handleKey("ArrowDown");
+  assert.deepEqual(realBridge.handleKey("Enter"), { type: "commit", text: "我" });
 
   for (const ch of "bicycle") {
     realBridge.handleKey(ch);
