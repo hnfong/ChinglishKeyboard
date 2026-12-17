@@ -353,9 +353,31 @@ impl<'a> Dictionary<'a> {
     /// Returns true if `key` matches an entry in `source` exactly (`O(log n)`).
     #[inline]
     pub fn has_exact_match(&self, source: SourceKind, key: &str) -> bool {
+        self.query_source_exact(source, key).is_some()
+    }
+
+    /// Looks up a single exact key in `source` in `O(log n)`.
+    pub fn query_source_exact(&self, source: SourceKind, key: &str) -> Option<KeyMatch<'a>> {
+        if key.is_empty() {
+            return None;
+        }
         let sec = self.sources[source as usize];
-        let (lo, hi) = self.prefix_range(source, key.as_bytes());
-        lo < hi && self.key_bytes(sec, lo) == key.as_bytes()
+        let n = sec.entries_count;
+        if n == 0 {
+            return None;
+        }
+        let key_bytes = key.as_bytes();
+        let mut lo = 0usize;
+        let mut hi = n;
+        while lo < hi {
+            let mid = lo + (hi - lo) / 2;
+            match self.key_bytes(sec, mid).cmp(key_bytes) {
+                Ordering::Less => lo = mid + 1,
+                Ordering::Greater => hi = mid,
+                Ordering::Equal => return Some(self.read_key_entry(sec, mid, true)),
+            }
+        }
+        None
     }
 
     /// Retrieves top `limit` matching keys for `prefix` in `source`.

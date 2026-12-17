@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use crate::cantonese::expand_qwerty_tones;
-use crate::dict::Dictionary;
+use crate::dict::{Dictionary, KeyMatch};
+use crate::english::porter_stem;
 use crate::types::{Candidate, EngineConfig, SourceKind, ToneInputMode};
 
 /// Lookup engine querying English, Cangjie, and Cantonese indices simultaneously.
@@ -27,6 +28,67 @@ impl<'a> Engine<'a> {
 
     pub fn dict(&self) -> &'a Dictionary<'a> {
         self.dict
+    }
+
+    fn record_match(
+        &self,
+        by_output: &mut HashMap<u32, Candidate>,
+        source: SourceKind,
+        km: &KeyMatch<'_>,
+        hint_override: Option<&str>,
+        suffix_len: u64,
+        tie_penalty: u64,
+    ) {
+        let postings = self.dict.postings_for(km);
+        let src_weight = self.config.source_weights[source as usize] as u64;
+        let exact_bonus: u64 = if km.exact {
+            if source == SourceKind::Cangjie {
+                // Full Cangjie matches always take highest priority.
+                2_000_000_000
+            } else {
+                1_000_000_000
+            }
+        } else {
+            0
+        };
+        let display_hint = hint_override.unwrap_or(km.key);
+
+        for post in postings {
+            let Some((text, _single_char)) = self.dict.output_str(post.output_id) else {
+                continue;
+            };
+            let score = exact_bonus
+                .saturating_add(src_weight.saturating_mul(10_000))
+                .saturating_add((post.weight as u64).saturating_mul(100))
+                .saturating_sub(suffix_len.saturating_mul(500))
+                .saturating_sub(tie_penalty);
+
+            match by_output.get_mut(&post.output_id) {
+                Some(existing) => {
+                    existing.sources |= source.bit();
+                    existing.exact |= km.exact;
+                    if score > existing.score {
+                        existing.score = score;
+                        existing.matched_key = km.key.to_string();
+                        existing.hint = display_hint.to_string();
+                    }
+                }
+                None => {
+                    by_output.insert(
+                        post.output_id,
+                        Candidate {
+                            output_id: post.output_id,
+                            text: text.to_string(),
+                            sources: source.bit(),
+                            matched_key: km.key.to_string(),
+                            hint: display_hint.to_string(),
+                            score,
+                            exact: km.exact,
+                        },
+                    );
+                }
+            }
+        }
     }
 
     /// Queries all enabled sources for `raw_query` (case-insensitive) and returns ranked candidates.
@@ -61,70 +123,34 @@ impl<'a> Engine<'a> {
                 }
             };
 
-            let src_weight = self.config.source_weights[source as usize] as u64;
-
             for (var_idx, variant) in variants.iter().enumerate() {
                 let matches = self.dict.query_source_top_k(source, variant, per_source_limit);
                 let is_literal_cantonese = source == SourceKind::Cantonese && var_idx == 0;
 
                 for km in matches {
-                    let postings = self.dict.postings_for(&km);
                     let suffix_len = km.key.len().saturating_sub(variant.len()) as u64;
-                    let exact_bonus: u64 = if km.exact {
-                        if source == SourceKind::Cangjie {
-                            // Full Cangjie matches always take highest priority.
-                            2_000_000_000
+                    let variant_penalty: u64 =
+                        if source == SourceKind::Cantonese && !is_literal_cantonese && km.exact {
+                            // Tiny tie-breaker only: literal exact matches tie-break ahead of expanded variants.
+                            1
                         } else {
-                            1_000_000_000
-                        }
-                    } else {
-                        0
-                    };
-                    let variant_penalty: u64 = if source == SourceKind::Cantonese
-                        && !is_literal_cantonese
-                        && km.exact
-                    {
-                        // Tiny tie-breaker only: literal exact matches tie-break ahead of expanded variants.
-                        1
-                    } else {
-                        0
-                    };
-
-                    for post in postings {
-                        let Some((text, _single_char)) = self.dict.output_str(post.output_id) else {
-                            continue;
+                            0
                         };
-                        let score = exact_bonus
-                            .saturating_add(src_weight.saturating_mul(10_000))
-                            .saturating_add((post.weight as u64).saturating_mul(100))
-                            .saturating_sub(suffix_len.saturating_mul(500))
-                            .saturating_sub(variant_penalty);
+                    self.record_match(&mut by_output, source, &km, None, suffix_len, variant_penalty);
+                }
+            }
 
-                        match by_output.get_mut(&post.output_id) {
-                            Some(existing) => {
-                                existing.sources |= source.bit();
-                                existing.exact |= km.exact;
-                                if score > existing.score {
-                                    existing.score = score;
-                                    existing.matched_key = km.key.to_string();
-                                    existing.hint = km.key.to_string();
-                                }
-                            }
-                            None => {
-                                by_output.insert(
-                                    post.output_id,
-                                    Candidate {
-                                        output_id: post.output_id,
-                                        text: text.to_string(),
-                                        sources: source.bit(),
-                                        matched_key: km.key.to_string(),
-                                        hint: km.key.to_string(),
-                                        score,
-                                        exact: km.exact,
-                                    },
-                                );
-                            }
-                        }
+            // Porter-stemmed English fallback against `!`-prefixed stems when query > 6 chars
+            // (e.g. "briefcases" -> "!briefcas").
+            if source == SourceKind::English
+                && q.len() > 6
+                && q.bytes().all(|b| b.is_ascii_lowercase())
+            {
+                let stem = porter_stem(&q);
+                if !stem.is_empty() {
+                    let bang_stem = format!("!{stem}");
+                    if let Some(km) = self.dict.query_source_exact(SourceKind::English, &bang_stem) {
+                        self.record_match(&mut by_output, source, &km, Some(&stem), 0, 50);
                     }
                 }
             }

@@ -203,8 +203,9 @@ def main():
         pos_bonus = max(0, 18 - cell_idx) + max(0, 9 - var_idx * 3)
         freq_bonus = min(40, int((word_freq[word] ** 0.5) * 6))
         eng_weight = 100_000 + score * 10 + (0 if is_stemmed else 60) + pos_bonus + freq_bonus
+        emit_key = f"!{norm_key}" if is_stemmed else norm_key
 
-        ek = (norm_key, word)
+        ek = (emit_key, word)
         if eng_weight > english_entries.get(ek, 0):
             english_entries[ek] = eng_weight
 

@@ -123,6 +123,8 @@ mod tests {
         let engine = Engine::new(&dict, EngineConfig::default());
 
         assert_eq!(engine.query("bicycle")[0].text, "單車");
+        assert_eq!(engine.query("bicycles")[0].text, "單車");
+        assert_eq!(engine.query("briefcases")[0].text, "公事包");
         assert_eq!(engine.query("bicy")[0].text, "單車");
         assert_eq!(engine.query("AB")[0].text, "明");
         assert_eq!(engine.query("nei5")[0].text, "你");
@@ -152,7 +154,9 @@ mod tests {
 
         let cases = [
             ("bicycle", "單車"),
+            ("bicycles", "單車"),
             ("bicy", "單車"),
+            ("briefcases", "公事包"),
             ("ab", "明"),
             ("AB", "明"),
             ("nei5", "你"),
@@ -203,6 +207,13 @@ mod tests {
         assert!(idx_dak < idx_dong && idx_dong < idx_daan);
         let max_ms = if cfg!(debug_assertions) { 15 } else { 2 };
         assert!(dc_elapsed.as_millis() < max_ms, "query dc took {dc_elapsed:?}");
+
+        let sceneries = engine.query("sceneries");
+        assert!(
+            sceneries.iter().any(|c| c.text == "風景" || c.text == "美景"),
+            "expected 風景/美景 in sceneries: {:?}",
+            sceneries.iter().take(5).map(|c| &c.text).collect::<Vec<_>>()
+        );
 
         for q in ["a", "nei"] {
             let t0 = Instant::now();

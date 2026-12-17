@@ -3,6 +3,7 @@
 pub mod cantonese;
 pub mod dict;
 pub mod engine;
+pub mod english;
 pub mod json;
 pub mod session;
 pub mod types;
@@ -10,6 +11,7 @@ pub mod types;
 pub use cantonese::expand_qwerty_tones;
 pub use dict::{DictError, Dictionary, BLOCK_SIZE, HEADER_SIZE, MAGIC, VERSION};
 pub use engine::Engine;
+pub use english::porter_stem;
 pub use session::ImeSession;
 pub use types::{
     Candidate, CompositionState, EngineConfig, KeyAction, KeyEvent, SourceKind, ToneInputMode,
@@ -391,6 +393,42 @@ mod tests {
         s.set_full_width_punct(true);
         s.set_enabled(false);
         assert_eq!(s.handle_key(KeyEvent::simple(".")), KeyAction::PassThrough);
+    }
+
+    #[test]
+    fn test_porter_stemmer_and_bang_stem_lookup() {
+        assert_eq!(porter_stem("briefcases"), "briefcas");
+        assert_eq!(porter_stem("bicycles"), "bicycl");
+        assert_eq!(porter_stem("sceneries"), "sceneri");
+        assert_eq!(porter_stem("running"), "run");
+
+        let blob = build_test_ckdict(
+            &[
+                ("bicycle", "單車", 1060),
+                ("!bicycl", "單車", 1000),
+                ("!briefcas", "公事包", 1000),
+                ("!cat", "貓", 1000),
+            ],
+            &[],
+            &[],
+        );
+        let dict = Dictionary::from_bytes(&blob).unwrap();
+        let engine = Engine::new(&dict, EngineConfig::default());
+
+        let res_bc = engine.query("briefcases");
+        assert_eq!(res_bc[0].text, "公事包");
+        assert_eq!(res_bc[0].hint, "briefcas");
+
+        let res_bicycles = engine.query("bicycles");
+        assert_eq!(res_bicycles[0].text, "單車");
+
+        // Queries <= 6 chars skip the Porter stemmer fallback
+        assert!(engine.query("cats").is_empty());
+
+        // Normal prefix lookup does not leak `!`-prefixed keys into hints
+        let res_prefix = engine.query("bicy");
+        assert_eq!(res_prefix[0].text, "單車");
+        assert_eq!(res_prefix[0].hint, "bicycle");
     }
 
     #[test]

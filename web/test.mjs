@@ -215,7 +215,10 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   assert.equal(realInit.state.tone_mode, 2);
 
   assert.equal(realBridge.query("bicycle", 5)[0].text, "單車");
+  assert.equal(realBridge.query("bicycles", 5)[0].text, "單車");
   assert.equal(realBridge.query("bicy", 5)[0].text, "單車");
+  assert.equal(realBridge.query("briefcases", 5)[0].text, "公事包");
+  assert.ok(realBridge.query("sceneries", 10).some((c) => c.text === "風景" || c.text === "美景"));
   assert.equal(realBridge.query("AB", 5)[0].text, "明");
   assert.equal(realBridge.query("ab", 5)[0].text, "明");
   assert.equal(realBridge.query("nei5", 5)[0].text, "你");
