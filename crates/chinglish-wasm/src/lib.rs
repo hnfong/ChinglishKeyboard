@@ -108,7 +108,9 @@ pub extern "C" fn ck_init(dict_ptr: *const u8, dict_len: usize) -> i32 {
     let raw_dict: *mut Dictionary<'static> = Box::into_raw(Box::new(dict));
     // Safety: `raw_dict` lives inside `OwnedDict`, dropped after `session`.
     let static_dict: &'static Dictionary<'static> = unsafe { &*raw_dict };
-    let session = ImeSession::new(Engine::new(static_dict, EngineConfig::default()));
+    let mut engine = Engine::new(static_dict, EngineConfig::default());
+    engine.precompute_short_cache();
+    let session = ImeSession::new(engine);
     let state_json = json::encode_key_action(&KeyAction::UpdateComposition(session.state()));
 
     let mut guard = match RUNTIME.lock() {

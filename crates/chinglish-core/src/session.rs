@@ -57,14 +57,26 @@ impl<'a> ImeSession<'a> {
     }
 
     pub fn set_tone_mode(&mut self, mode: ToneInputMode) {
+        if self.engine.config().tone_mode == mode {
+            return;
+        }
         self.engine.config_mut().tone_mode = mode;
+        if self.engine.has_short_cache() {
+            self.engine.precompute_short_cache();
+        }
         if !self.buffer.is_empty() {
             self.refresh_candidates();
         }
     }
 
     pub fn set_sources(&mut self, mask: u8) {
+        if self.engine.config().enabled_sources == mask {
+            return;
+        }
         self.engine.config_mut().enabled_sources = mask;
+        if self.engine.has_short_cache() {
+            self.engine.precompute_short_cache();
+        }
         if !self.buffer.is_empty() {
             self.refresh_candidates();
         }

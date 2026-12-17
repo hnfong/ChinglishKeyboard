@@ -4,7 +4,8 @@ use std::ffi::CString;
 use std::os::raw::c_char;
 
 use chinglish_core::{
-    json, Dictionary, Engine, EngineConfig, ImeSession, KeyEvent, ToneInputMode, SOURCE_ALL,
+    json, Dictionary, Engine, EngineConfig, ImeSession, KeyEvent, ShortPrefixCache, ToneInputMode,
+    SOURCE_ALL,
 };
 
 struct OwnedBytes(*mut [u8]);
@@ -19,10 +20,11 @@ impl Drop for OwnedBytes {
     }
 }
 
-/// Opaque engine handle wrapping a zero-copy [`Dictionary`] and optional owned byte buffer.
+/// Opaque engine handle wrapping a zero-copy [`Dictionary`], precomputed 1-2 char cache, and optional owned bytes.
 pub struct CkEngine {
     // Field order matters: `dict` borrows `_owned` (if Some) and drops first.
     dict: Dictionary<'static>,
+    short_cache: ShortPrefixCache,
     _owned: Option<OwnedBytes>,
 }
 
@@ -60,8 +62,13 @@ pub unsafe extern "C" fn ck_engine_from_borrowed_bytes(ptr: *const u8, len: usiz
     let Ok(dict) = Dictionary::from_bytes(slice) else {
         return std::ptr::null_mut();
     };
+    let short_cache = {
+        let mut e = Engine::new(&dict, EngineConfig::default());
+        e.precompute_short_cache()
+    };
     Box::into_raw(Box::new(CkEngine {
         dict,
+        short_cache,
         _owned: None,
     }))
 }
@@ -85,8 +92,13 @@ pub unsafe extern "C" fn ck_engine_from_owned_bytes(ptr: *const u8, len: usize) 
         unsafe { drop(Box::from_raw(raw_slice)) };
         return std::ptr::null_mut();
     };
+    let short_cache = {
+        let mut e = Engine::new(&dict, EngineConfig::default());
+        e.precompute_short_cache()
+    };
     Box::into_raw(Box::new(CkEngine {
         dict,
+        short_cache,
         _owned: Some(OwnedBytes(raw_slice)),
     }))
 }
@@ -122,7 +134,8 @@ pub unsafe extern "C" fn ck_engine_query_json(
         return std::ptr::null_mut();
     };
     let eng_ref = unsafe { &*engine };
-    let lookup = Engine::new(&eng_ref.dict, EngineConfig::default());
+    let mut lookup = Engine::new(&eng_ref.dict, EngineConfig::default());
+    lookup.set_short_cache(eng_ref.short_cache.clone());
     let mut cands = lookup.query(prefix);
     if limit > 0 {
         cands.truncate(limit as usize);
@@ -140,7 +153,9 @@ pub unsafe extern "C" fn ck_session_new(engine: *const CkEngine) -> *mut CkSessi
         return std::ptr::null_mut();
     }
     let eng_ref: &'static CkEngine = unsafe { &*engine };
-    let session = ImeSession::new(Engine::new(&eng_ref.dict, EngineConfig::default()));
+    let mut engine_instance = Engine::new(&eng_ref.dict, EngineConfig::default());
+    engine_instance.set_short_cache(eng_ref.short_cache.clone());
+    let session = ImeSession::new(engine_instance);
     Box::into_raw(Box::new(CkSession { session }))
 }
 

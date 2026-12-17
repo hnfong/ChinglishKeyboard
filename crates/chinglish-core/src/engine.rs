@@ -1,21 +1,68 @@
 //! Simultaneous multi-source lookup and ranking engine.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use crate::cantonese::expand_qwerty_tones;
 use crate::dict::{Dictionary, KeyMatch};
 use crate::english::porter_stem;
 use crate::types::{Candidate, EngineConfig, SourceKind, ToneInputMode};
 
+/// Number of precomputed 1- and 2-letter lowercase ASCII slots (`26 + 26*26`).
+pub const SHORT_CACHE_LEN: usize = 26 + 26 * 26;
+
+/// Maps a normalized lowercased ASCII query of length 1 or 2 into `0..702`.
+#[inline]
+pub fn short_prefix_slot(q: &str) -> Option<usize> {
+    let b = q.as_bytes();
+    match b.len() {
+        1 if b[0].is_ascii_lowercase() => Some((b[0] - b'a') as usize),
+        2 if b[0].is_ascii_lowercase() && b[1].is_ascii_lowercase() => {
+            Some(26 + ((b[0] - b'a') as usize) * 26 + ((b[1] - b'a') as usize))
+        }
+        _ => None,
+    }
+}
+
+/// Shared `O(1)` lookup table for all 702 single- and two-letter ASCII queries (`a..z`, `aa..zz`).
+#[derive(Clone, Debug)]
+pub struct ShortPrefixCache {
+    enabled_sources: u8,
+    tone_mode: ToneInputMode,
+    max_candidates: usize,
+    source_weights: [u32; 3],
+    entries: Arc<[Vec<Candidate>]>,
+}
+
+impl ShortPrefixCache {
+    #[inline]
+    fn matches_config(&self, cfg: &EngineConfig) -> bool {
+        self.enabled_sources == cfg.enabled_sources
+            && self.tone_mode == cfg.tone_mode
+            && self.max_candidates == cfg.max_candidates
+            && self.source_weights == cfg.source_weights
+    }
+
+    #[inline]
+    pub fn get(&self, slot: usize) -> &[Candidate] {
+        &self.entries[slot]
+    }
+}
+
 /// Lookup engine querying English, Cangjie, and Cantonese indices simultaneously.
 pub struct Engine<'a> {
     dict: &'a Dictionary<'a>,
     config: EngineConfig,
+    short_cache: Option<ShortPrefixCache>,
 }
 
 impl<'a> Engine<'a> {
     pub fn new(dict: &'a Dictionary<'a>, config: EngineConfig) -> Self {
-        Self { dict, config }
+        Self {
+            dict,
+            config,
+            short_cache: None,
+        }
     }
 
     pub fn config(&self) -> &EngineConfig {
@@ -28,6 +75,45 @@ impl<'a> Engine<'a> {
 
     pub fn dict(&self) -> &'a Dictionary<'a> {
         self.dict
+    }
+
+    pub fn has_short_cache(&self) -> bool {
+        self.short_cache.is_some()
+    }
+
+    /// Attaches a precomputed `ShortPrefixCache` in `O(1)` via `Arc`.
+    pub fn set_short_cache(&mut self, cache: ShortPrefixCache) {
+        self.short_cache = Some(cache);
+    }
+
+    /// Precomputes all 702 `a..z` and `aa..zz` query results for the current config.
+    pub fn precompute_short_cache(&mut self) -> ShortPrefixCache {
+        let mut entries: Vec<Vec<Candidate>> = Vec::with_capacity(SHORT_CACHE_LEN);
+        let mut key_buf = [0u8; 2];
+
+        for c1 in b'a'..=b'z' {
+            key_buf[0] = c1;
+            let q = std::str::from_utf8(&key_buf[..1]).unwrap_or("");
+            entries.push(self.query_uncached(q));
+        }
+        for c1 in b'a'..=b'z' {
+            key_buf[0] = c1;
+            for c2 in b'a'..=b'z' {
+                key_buf[1] = c2;
+                let q = std::str::from_utf8(&key_buf[..2]).unwrap_or("");
+                entries.push(self.query_uncached(q));
+            }
+        }
+
+        let cache = ShortPrefixCache {
+            enabled_sources: self.config.enabled_sources,
+            tone_mode: self.config.tone_mode,
+            max_candidates: self.config.max_candidates,
+            source_weights: self.config.source_weights,
+            entries: Arc::from(entries),
+        };
+        self.short_cache = Some(cache.clone());
+        cache
     }
 
     fn record_match(
@@ -92,8 +178,25 @@ impl<'a> Engine<'a> {
     }
 
     /// Queries all enabled sources for `raw_query` (case-insensitive) and returns ranked candidates.
+    /// Uses the precomputed 702-slot table in `O(1)` for 1-2 char ASCII queries when available.
     pub fn query(&self, raw_query: &str) -> Vec<Candidate> {
         let q = raw_query.trim().to_ascii_lowercase();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        if let Some(cache) = &self.short_cache {
+            if cache.matches_config(&self.config) {
+                if let Some(slot) = short_prefix_slot(&q) {
+                    return cache.get(slot).to_vec();
+                }
+            }
+        }
+        self.query_uncached(&q)
+    }
+
+    /// Runs the full binary-search + `BlockMax` lookup without consulting `short_cache`.
+    pub fn query_uncached(&self, q: &str) -> Vec<Candidate> {
+        let q = q.trim().to_ascii_lowercase();
         if q.is_empty() {
             return Vec::new();
         }

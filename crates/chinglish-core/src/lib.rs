@@ -10,7 +10,7 @@ pub mod types;
 
 pub use cantonese::expand_qwerty_tones;
 pub use dict::{DictError, Dictionary, BLOCK_SIZE, HEADER_SIZE, MAGIC, VERSION};
-pub use engine::Engine;
+pub use engine::{short_prefix_slot, Engine, ShortPrefixCache, SHORT_CACHE_LEN};
 pub use english::porter_stem;
 pub use session::ImeSession;
 pub use types::{
@@ -441,6 +441,36 @@ mod tests {
         assert!(json_str.contains("\"type\":\"update\""));
         assert!(json_str.contains("\"raw_input\":\"a\""));
         assert!(json_str.contains("日"));
+    }
+
+    #[test]
+    fn test_short_prefix_cache_exact_parity_and_invalidation() {
+        assert_eq!(short_prefix_slot("a"), Some(0));
+        assert_eq!(short_prefix_slot("z"), Some(25));
+        assert_eq!(short_prefix_slot("aa"), Some(26));
+        assert_eq!(short_prefix_slot("zz"), Some(701));
+        assert_eq!(short_prefix_slot("abc"), None);
+        assert_eq!(short_prefix_slot("a1"), None);
+
+        let data = sample_bytes();
+        let dict = Dictionary::from_bytes(&data).unwrap();
+        let mut cached_engine = Engine::new(&dict, EngineConfig::default());
+        let uncached_engine = Engine::new(&dict, EngineConfig::default());
+
+        let cache = cached_engine.precompute_short_cache();
+        assert_eq!(cache.get(short_prefix_slot("ab").unwrap()), uncached_engine.query("ab").as_slice());
+
+        for q in ["a", "b", "ab", "AB", "dc", "nh", "bicycle"] {
+            assert_eq!(cached_engine.query(q), uncached_engine.query(q), "parity mismatch for {q:?}");
+        }
+
+        // Verify session invalidates/recomputes short cache when sources or tone_mode change
+        let mut session = ImeSession::new(cached_engine);
+        session.set_sources(SOURCE_ENGLISH);
+        for ch in ["a", "b"] {
+            session.handle_key(KeyEvent::simple(ch));
+        }
+        assert!(session.state().candidates.iter().all(|c| (c.sources & SOURCE_CANGJIE) == 0));
     }
 
     #[test]

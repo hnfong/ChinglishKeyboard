@@ -238,5 +238,18 @@ mod tests {
             assert!(!res.is_empty());
             assert!(elapsed.as_millis() < max_ms, "short query {q:?} took {elapsed:?}");
         }
+
+        let mut cached_engine = Engine::new(&dict, EngineConfig::default());
+        let t_build = Instant::now();
+        cached_engine.precompute_short_cache();
+        let build_elapsed = t_build.elapsed();
+        println!("precompute_short_cache(702 slots) took {:?}", build_elapsed);
+        for q in ["a", "me", "dc"] {
+            let t0 = Instant::now();
+            let res = cached_engine.query(q);
+            let elapsed = t0.elapsed();
+            println!("cached query({q:?}) -> {} results in {:?}", res.len(), elapsed);
+            assert_eq!(res, engine.query(q));
+        }
     }
 }
