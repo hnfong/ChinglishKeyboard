@@ -2,10 +2,13 @@ import Foundation
 
 /// Persists user IME preferences in `UserDefaults` (supports standard or App Group suite).
 public final class ChinglishPreferences {
+    public static let defaultPopupDelayMs = 200
+
     private enum Keys {
         static let toneMode = "ck.toneMode"
         static let enabledSources = "ck.enabledSources"
         static let fullWidthPunct = "ck.fullWidthPunct"
+        static let popupDelayMs = "ck.popupDelayMs"
     }
 
     private let defaults: UserDefaults
@@ -51,6 +54,18 @@ public final class ChinglishPreferences {
         }
         set {
             defaults.set(newValue, forKey: Keys.fullWidthPunct)
+        }
+    }
+
+    public var popupDelayMs: Int {
+        get {
+            guard defaults.object(forKey: Keys.popupDelayMs) != nil else {
+                return Self.defaultPopupDelayMs
+            }
+            return max(0, defaults.integer(forKey: Keys.popupDelayMs))
+        }
+        set {
+            defaults.set(max(0, newValue), forKey: Keys.popupDelayMs)
         }
     }
 }

@@ -8,6 +8,8 @@ final class ChinglishInputController: IMKInputController {
     private var session: ChinglishSession?
     private weak var activeClient: (any IMKTextInput)?
     private var cachedCaretRect: NSRect?
+    private var popupTimer: DispatchWorkItem?
+    private var pendingState: CompositionState?
 
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         super.init(server: server, delegate: delegate, client: inputClient)
@@ -24,6 +26,7 @@ final class ChinglishInputController: IMKInputController {
     }
 
     override func deactivateServer(_ sender: Any!) {
+        cancelPendingPopup()
         session?.reset()
         cachedCaretRect = nil
         CandidatePanel.shared.hide()
@@ -39,6 +42,7 @@ final class ChinglishInputController: IMKInputController {
     }
 
     override func commitComposition(_ sender: Any!) {
+        cancelPendingPopup()
         cachedCaretRect = nil
         guard let session, let state = session.state(), !state.rawInput.isEmpty else {
             CandidatePanel.shared.hide()
@@ -72,7 +76,7 @@ final class ChinglishInputController: IMKInputController {
 
         let shift = flags.contains(.shift)
         let action = session.handleKey(keyName, shift: shift)
-        return applyAction(action, client: client)
+        return applyAction(action, client: client, forceShowPopup: isNavigationKey(keyName))
     }
 
     override func menu() -> NSMenu! {
@@ -124,6 +128,29 @@ final class ChinglishInputController: IMKInputController {
         punctItem.state = preferences.fullWidthPunct ? .on : .off
         menu.addItem(punctItem)
 
+        let delayMenu = NSMenu(title: "Popup Delay")
+        let delayOptions: [(String, Int)] = [
+            ("Instant (0 ms)", 0),
+            ("100 ms", 100),
+            ("200 ms (Default)", 200),
+            ("350 ms", 350),
+            ("500 ms", 500),
+        ]
+        for (title, ms) in delayOptions {
+            let item = NSMenuItem(
+                title: title,
+                action: #selector(selectPopupDelay(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.tag = ms
+            item.state = (preferences.popupDelayMs == ms) ? .on : .off
+            delayMenu.addItem(item)
+        }
+        let delayRoot = NSMenuItem(title: "Candidate Popup Delay", action: nil, keyEquivalent: "")
+        delayRoot.submenu = delayMenu
+        menu.addItem(delayRoot)
+
         return menu
     }
 
@@ -154,12 +181,45 @@ final class ChinglishInputController: IMKInputController {
         session?.setFullWidthPunct(next)
     }
 
-    private func applyAction(_ action: KeyAction, client: (any IMKTextInput)?) -> Bool {
+    @objc private func selectPopupDelay(_ sender: NSMenuItem) {
+        preferences.popupDelayMs = sender.tag
+    }
+
+    private func cancelPendingPopup() {
+        popupTimer?.cancel()
+        popupTimer = nil
+        pendingState = nil
+    }
+
+    private func isNavigationKey(_ key: String) -> Bool {
+        switch key {
+        case "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Tab", "PageUp", "PageDown", "-", "=":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func showPanel(state: CompositionState, client: (any IMKTextInput)?) {
+        let rect = caretRect(for: client)
+        CandidatePanel.shared.update(state: state, caretRect: rect) { [weak self] idx in
+            guard let self, let session = self.session else { return }
+            let act = session.selectCandidate(at: idx)
+            _ = self.applyAction(act, client: self.activeClient)
+        }
+    }
+
+    private func applyAction(
+        _ action: KeyAction,
+        client: (any IMKTextInput)?,
+        forceShowPopup: Bool = false
+    ) -> Bool {
         switch action {
         case .passThrough:
             return false
 
         case .commit(let text):
+            cancelPendingPopup()
             cachedCaretRect = nil
             CandidatePanel.shared.hide()
             client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
@@ -173,15 +233,25 @@ final class ChinglishInputController: IMKInputController {
                 replacementRange: NSRange(location: NSNotFound, length: 0)
             )
             if state.rawInput.isEmpty {
+                cancelPendingPopup()
                 cachedCaretRect = nil
                 CandidatePanel.shared.hide()
+            } else if CandidatePanel.shared.isVisible || forceShowPopup || preferences.popupDelayMs <= 0 {
+                cancelPendingPopup()
+                showPanel(state: state, client: client)
             } else {
-                let rect = caretRect(for: client)
-                CandidatePanel.shared.update(state: state, caretRect: rect) { [weak self] idx in
-                    guard let self, let session = self.session else { return }
-                    let act = session.selectCandidate(at: idx)
-                    _ = self.applyAction(act, client: self.activeClient)
+                // Debounce initial popup so fast Cangjie typing commits cleanly with zero window flicker.
+                popupTimer?.cancel()
+                pendingState = state
+                let delayMs = preferences.popupDelayMs
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, let st = self.pendingState else { return }
+                    self.pendingState = nil
+                    self.popupTimer = nil
+                    self.showPanel(state: st, client: self.activeClient)
                 }
+                popupTimer = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(delayMs), execute: work)
             }
             return true
         }

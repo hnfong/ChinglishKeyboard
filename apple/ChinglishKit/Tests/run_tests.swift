@@ -71,15 +71,20 @@ do {
     assert(prefs.toneMode == .qwertyStrictDigitSelect, "prefs default mode 2")
     assert(prefs.enabledSources == .all, "prefs default sources all")
     assert(prefs.fullWidthPunct == true, "prefs default punct true")
+    assert(prefs.popupDelayMs == 200, "prefs default popupDelayMs 200")
 
     prefs.toneMode = .qwertyAndContextDigits
     prefs.enabledSources = [.english, .cantonese]
     prefs.fullWidthPunct = false
+    prefs.popupDelayMs = 0
 
     let prefsReloaded = ChinglishPreferences(defaults: defaults)
     assert(prefsReloaded.toneMode == .qwertyAndContextDigits, "prefs persisted toneMode")
     assert(prefsReloaded.enabledSources == [.english, .cantonese], "prefs persisted sources")
     assert(prefsReloaded.fullWidthPunct == false, "prefs persisted punct")
+    assert(prefsReloaded.popupDelayMs == 0, "prefs persisted popupDelayMs 0")
+    prefsReloaded.popupDelayMs = 350
+    assert(ChinglishPreferences(defaults: defaults).popupDelayMs == 350, "prefs persisted popupDelayMs 350")
     defaults.removePersistentDomain(forName: suiteName)
 
     print("ChinglishKit Swift tests: all assertions passed")
