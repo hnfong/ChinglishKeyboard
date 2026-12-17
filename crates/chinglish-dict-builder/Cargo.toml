@@ -1,0 +1,8 @@
+[package]
+name = "chinglish-dict-builder"
+version = "0.1.0"
+edition = "2021"
+description = "Binary .ckdict dictionary compiler for ChinglishKeyboard"
+
+[dependencies]
+chinglish-core = { path = "../chinglish-core" }

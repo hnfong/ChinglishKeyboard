@@ -1,0 +1,11 @@
+[package]
+name = "chinglish-wasm"
+version = "0.1.0"
+edition = "2021"
+description = "WASM C-ABI bridge over chinglish-core"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chinglish-core = { path = "../chinglish-core" }

@@ -1,0 +1,11 @@
+[package]
+name = "chinglish-ffi"
+version = "0.1.0"
+edition = "2021"
+description = "C-ABI FFI boundary for macOS IMKit and iOS UIInputViewController"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+chinglish-core = { path = "../chinglish-core" }

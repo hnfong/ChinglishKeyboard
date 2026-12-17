@@ -1,0 +1,6 @@
+/target/
+data/processed/
+data/compiled/*.ckdict
+web/dist/*.ckdict
+web/dist/*.wasm
+.DS_Store

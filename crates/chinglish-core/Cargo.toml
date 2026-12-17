@@ -1,0 +1,7 @@
+[package]
+name = "chinglish-core"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-copy O(log n) lookup core and IME session for ChinglishKeyboard"
+
+[dependencies]
