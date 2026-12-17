@@ -66,6 +66,20 @@ Type system-wide in any macOS app with zero browser dependency:
 
 ---
 
+## Prerequisites for Building
+
+- **Core (Dictionary & CLI)**:
+  - **Rust toolchain** (`cargo`, `rustc`) — offline build, zero external crates.io dependencies
+  - **Python 3** (`python3`) — standard library only
+  - **`make`**
+- **macOS Input Method** (`make macos`, `make local-install-mac`, `make test-swift`):
+  - **macOS 13+** with **Xcode Command Line Tools** (`xcode-select --install`, providing `swiftc`, `plutil`, `tiffutil`, `codesign`)
+- **Web / WebAssembly** (`make all`, `make wasm`, `make test`):
+  - Rust WASM target: `rustup target add wasm32-unknown-unknown`
+  - **Node.js** (`node`) — only needed for running the E2E test suite (`make test`); zero npm packages required
+
+---
+
 ## macOS Installation & Usage
 
 ### Install
