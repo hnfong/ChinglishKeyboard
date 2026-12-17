@@ -473,22 +473,68 @@ mod tests {
             KeyAction::Commit("明".to_string())
         );
 
-        // Ambiguous Cangjie ("a" -> "日", "曰") does not commit on Space (even repeatedly).
+        // Ambiguous Cangjie ("a" -> "日", "曰") opens popup on first Space; second Space commits #1.
         s.handle_key(KeyEvent::simple("a"));
         assert!(matches!(
             s.handle_key(KeyEvent::simple(" ")),
             KeyAction::UpdateComposition(_)
         ));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("日".to_string())
+        );
+
+        // Typing a letter after Space opens popup commits #1 and begins new composition.
+        s.handle_key(KeyEvent::simple("a"));
         assert!(matches!(
             s.handle_key(KeyEvent::simple(" ")),
             KeyAction::UpdateComposition(_)
         ));
+        match s.handle_key(KeyEvent::simple("b")) {
+            KeyAction::CommitAndUpdate { text, state } => {
+                assert_eq!(text, "日");
+                assert_eq!(state.raw_input, "b");
+            }
+            other => panic!("expected CommitAndUpdate, got {other:?}"),
+        }
+        s.reset();
+
+        // ArrowDown after Space moves highlight, then typing a letter commits that highlighted candidate.
+        s.handle_key(KeyEvent::simple("a"));
+        s.handle_key(KeyEvent::simple(" "));
+        s.handle_key(KeyEvent::simple("ArrowDown"));
+        match s.handle_key(KeyEvent::simple("b")) {
+            KeyAction::CommitAndUpdate { text, state } => {
+                assert_eq!(text, "曰");
+                assert_eq!(state.raw_input, "b");
+            }
+            other => panic!("expected CommitAndUpdate, got {other:?}"),
+        }
+        s.reset();
+
+        // After Space opens popup: Enter commits #1, digit selects, Escape cancels.
+        s.handle_key(KeyEvent::simple("a"));
+        s.handle_key(KeyEvent::simple(" "));
         assert_eq!(
-            s.handle_key(KeyEvent::simple("1")),
+            s.handle_key(KeyEvent::simple("Enter")),
             KeyAction::Commit("日".to_string())
         );
 
-        // Non-Cangjie ("bicycle") does not commit on Space (even repeatedly).
+        s.handle_key(KeyEvent::simple("a"));
+        s.handle_key(KeyEvent::simple(" "));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("2")),
+            KeyAction::Commit("曰".to_string())
+        );
+
+        s.handle_key(KeyEvent::simple("a"));
+        s.handle_key(KeyEvent::simple(" "));
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple("Escape")),
+            KeyAction::UpdateComposition(st) if st.raw_input.is_empty()
+        ));
+
+        // Non-Cangjie ("bicycle"): first Space opens popup; second Space or new letter commits #1.
         for ch in ["b", "i", "c", "y", "c", "l", "e"] {
             s.handle_key(KeyEvent::simple(ch));
         }
@@ -496,13 +542,28 @@ mod tests {
             s.handle_key(KeyEvent::simple(" ")),
             KeyAction::UpdateComposition(_)
         ));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("單車".to_string())
+        );
+
+        for ch in ["b", "i", "c", "y", "c", "l", "e"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
         assert!(matches!(
             s.handle_key(KeyEvent::simple(" ")),
             KeyAction::UpdateComposition(_)
         ));
+        match s.handle_key(KeyEvent::simple("a")) {
+            KeyAction::CommitAndUpdate { text, state } => {
+                assert_eq!(text, "單車");
+                assert_eq!(state.raw_input, "a");
+            }
+            other => panic!("expected CommitAndUpdate, got {other:?}"),
+        }
         s.reset();
 
-        // With Cangjie disabled, "ab" no longer commits on Space.
+        // With Cangjie disabled, "ab" waits on first Space and commits #1 ("阿爸") on second Space.
         s.set_sources(SOURCE_ENGLISH | SOURCE_CANTONESE);
         for ch in ["a", "b"] {
             s.handle_key(KeyEvent::simple(ch));
@@ -511,6 +572,10 @@ mod tests {
             s.handle_key(KeyEvent::simple(" ")),
             KeyAction::UpdateComposition(_)
         ));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("阿爸".to_string())
+        );
     }
 
     #[test]
@@ -559,6 +624,17 @@ mod tests {
         assert!(json_str.contains("\"type\":\"update\""));
         assert!(json_str.contains("\"raw_input\":\"a\""));
         assert!(json_str.contains("日"));
+
+        session.reset();
+        for ch in ["b", "i", "c", "y"] {
+            session.handle_key(KeyEvent::simple(ch));
+        }
+        session.handle_key(KeyEvent::simple(" "));
+        let act2 = session.handle_key(KeyEvent::simple("b"));
+        let json_str2 = json::encode_key_action(&act2);
+        assert!(json_str2.contains("\"type\":\"commit_and_update\""));
+        assert!(json_str2.contains("\"text\":\"單車\""));
+        assert!(json_str2.contains("\"raw_input\":\"b\""));
     }
 
     #[test]

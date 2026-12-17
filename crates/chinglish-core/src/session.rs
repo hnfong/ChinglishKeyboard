@@ -13,6 +13,7 @@ pub struct ImeSession<'a> {
     page: usize,
     highlighted: usize,
     selection_touched: bool,
+    space_triggered: bool,
     enabled: bool,
     double_quote_open: bool,
     single_quote_open: bool,
@@ -27,6 +28,7 @@ impl<'a> ImeSession<'a> {
             page: 0,
             highlighted: 0,
             selection_touched: false,
+            space_triggered: false,
             enabled: true,
             double_quote_open: false,
             single_quote_open: false,
@@ -94,6 +96,7 @@ impl<'a> ImeSession<'a> {
         self.page = 0;
         self.highlighted = 0;
         self.selection_touched = false;
+        self.space_triggered = false;
     }
 
     pub fn state(&self) -> CompositionState {
@@ -130,6 +133,14 @@ impl<'a> ImeSession<'a> {
         self.page = 0;
         self.highlighted = 0;
         self.selection_touched = false;
+        self.space_triggered = false;
+    }
+
+    fn highlighted_or_raw(&self) -> String {
+        self.current_page_slice()
+            .get(self.highlighted)
+            .map(|c| c.text.clone())
+            .unwrap_or_else(|| self.buffer.clone())
     }
 
     fn current_page_slice(&self) -> &[Candidate] {
@@ -173,6 +184,16 @@ impl<'a> ImeSession<'a> {
         if key.len() == 1 {
             let b = key.as_bytes()[0];
             if b.is_ascii_alphabetic() {
+                if self.space_triggered {
+                    let committed = self.highlighted_or_raw();
+                    self.reset();
+                    self.buffer.push(b.to_ascii_lowercase() as char);
+                    self.refresh_candidates();
+                    return KeyAction::CommitAndUpdate {
+                        text: committed,
+                        state: self.state(),
+                    };
+                }
                 self.buffer.push(b.to_ascii_lowercase() as char);
                 self.refresh_candidates();
                 return KeyAction::UpdateComposition(self.state());
@@ -184,7 +205,7 @@ impl<'a> ImeSession<'a> {
                     return KeyAction::PassThrough;
                 }
                 let digit_idx = (b - b'1') as usize;
-                if event.shift {
+                if self.space_triggered || event.shift {
                     return self.select_candidate(digit_idx);
                 }
 
@@ -247,20 +268,23 @@ impl<'a> ImeSession<'a> {
                 if let Some(text) = self.engine.unique_cangjie_exact(&self.buffer) {
                     self.reset();
                     KeyAction::Commit(text)
+                } else if self.space_triggered {
+                    // User pressed Space again without picking another candidate: commit highlighted (#1 by default).
+                    let text = self.highlighted_or_raw();
+                    self.reset();
+                    KeyAction::Commit(text)
                 } else {
                     // Ambiguous Cangjie (2+ exact matches) or non-Cangjie input:
-                    // do not commit; return UpdateComposition so UI shows the popup
-                    // (or remains a no-op if the popup is already visible).
+                    // open the candidate popup on first Space; further input commits #1 (or highlighted).
+                    self.space_triggered = true;
                     KeyAction::UpdateComposition(self.state())
                 }
             }
             "Enter" => {
-                if self.selection_touched {
-                    if let Some(cand) = self.current_page_slice().get(self.highlighted) {
-                        let text = cand.text.clone();
-                        self.reset();
-                        return KeyAction::Commit(text);
-                    }
+                if self.selection_touched || self.space_triggered {
+                    let text = self.highlighted_or_raw();
+                    self.reset();
+                    return KeyAction::Commit(text);
                 }
                 let raw = self.buffer.clone();
                 self.reset();

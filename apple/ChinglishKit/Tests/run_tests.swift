@@ -55,7 +55,7 @@ do {
     _ = session.handleKey("ArrowDown")
     assert(session.handleKey("Enter") == .commit("我"), "me + ArrowDown + Enter -> 我")
 
-    // Space: unambiguous Cangjie commits immediately; ambiguous Cangjie & non-Cangjie stay open
+    // Space: unambiguous Cangjie commits immediately; ambiguous/non-Cangjie opens popup then auto-commits on next Space or typing
     for ch in "ab" { _ = session.handleKey(String(ch)) }
     assert(session.handleKey(" ") == .commit("明"), "unique Cangjie ab + Space -> 明")
     _ = session.handleKey("a")
@@ -63,21 +63,23 @@ do {
         assert(false, "ambiguous Cangjie a + Space must stay open")
         exit(1)
     }
-    guard case .update = session.handleKey(" ") else {
-        assert(false, "ambiguous Cangjie a + second Space must remain no-op")
+    assert(session.handleKey(" ") == .commit("日"), "a + Space + Space -> 日")
+
+    _ = session.handleKey("a")
+    _ = session.handleKey(" ")
+    guard case .commitAndUpdate(let committed, let nextState) = session.handleKey("b") else {
+        assert(false, "a + Space + b must commitAndUpdate")
         exit(1)
     }
-    assert(session.handleKey("1") == .commit("日"), "a + Space + 1 -> 日")
+    assert(committed == "日" && nextState.rawInput == "b", "a + Space + b commits 日 and starts b")
+    session.reset()
+
     for ch in "bicycle" { _ = session.handleKey(String(ch)) }
     guard case .update = session.handleKey(" ") else {
         assert(false, "English bicycle + Space must stay open")
         exit(1)
     }
-    guard case .update = session.handleKey(" ") else {
-        assert(false, "English bicycle + second Space must remain no-op")
-        exit(1)
-    }
-    session.reset()
+    assert(session.handleKey(" ") == .commit("單車"), "bicycle + Space + Space -> 單車")
 
     // Toggle fullWidthPunct off
     session.setFullWidthPunct(false)

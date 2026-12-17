@@ -162,4 +162,10 @@ pub enum KeyAction {
     UpdateComposition(CompositionState),
     /// Commit the specified string into the host input element and clear composition.
     Commit(String),
+    /// Commit `text` and immediately begin/update composition with `state`
+    /// (e.g. typing a new letter after Space opened a candidate popup).
+    CommitAndUpdate {
+        text: String,
+        state: CompositionState,
+    },
 }

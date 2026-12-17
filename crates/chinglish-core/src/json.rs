@@ -82,6 +82,13 @@ pub fn encode_key_action(action: &KeyAction) -> String {
             encode_state(&mut out, state);
             out.push('}');
         }
+        KeyAction::CommitAndUpdate { text, state } => {
+            out.push_str("{\"type\":\"commit_and_update\",\"text\":");
+            push_escaped_str(&mut out, text);
+            out.push_str(",\"state\":");
+            encode_state(&mut out, state);
+            out.push('}');
+        }
     }
     out
 }

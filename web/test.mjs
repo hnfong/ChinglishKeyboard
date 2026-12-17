@@ -316,15 +316,21 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
 
   realBridge.handleKey("a");
   assert.equal(realBridge.handleKey(" ").type, "update");
+  assert.deepEqual(realBridge.handleKey(" "), { type: "commit", text: "日" });
+
+  realBridge.handleKey("a");
   assert.equal(realBridge.handleKey(" ").type, "update");
-  assert.deepEqual(realBridge.handleKey("1"), { type: "commit", text: "日" });
+  const commitAndUpdate = realBridge.handleKey("b");
+  assert.equal(commitAndUpdate.type, "commit_and_update");
+  assert.equal(commitAndUpdate.text, "日");
+  assert.equal(commitAndUpdate.state.raw_input, "b");
+  realBridge.reset();
 
   for (const ch of "bicycle") {
     realBridge.handleKey(ch);
   }
   assert.equal(realBridge.handleKey(" ").type, "update");
-  assert.equal(realBridge.handleKey(" ").type, "update");
-  realBridge.reset();
+  assert.deepEqual(realBridge.handleKey(" "), { type: "commit", text: "單車" });
 
   realBridge.setToneMode(2);
   for (const ch of "neit") {

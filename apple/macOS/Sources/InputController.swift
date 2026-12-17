@@ -167,6 +167,13 @@ final class ChinglishInputController: IMKInputController {
             client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
             return true
 
+        case .commitAndUpdate(let text, let state):
+            cancelPendingPopup()
+            cachedCaretRect = nil
+            CandidatePanel.shared.hide()
+            client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+            return applyAction(.update(state), client: client, forceShowPopup: false)
+
         case .update(let state):
             if state.rawInput.isEmpty {
                 cancelPendingPopup()

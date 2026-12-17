@@ -98,6 +98,7 @@ public enum KeyAction: Equatable, Sendable {
     case passThrough
     case commit(String)
     case update(CompositionState)
+    case commitAndUpdate(String, CompositionState)
 }
 
 struct RawKeyAction: Decodable {
@@ -114,6 +115,11 @@ struct RawKeyAction: Decodable {
                 return .update(state)
             }
             return .passThrough
+        case "commit_and_update":
+            if let state {
+                return .commitAndUpdate(text ?? "", state)
+            }
+            return .commit(text ?? "")
         default:
             return .passThrough
         }

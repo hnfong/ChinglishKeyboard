@@ -871,6 +871,10 @@ class ChinglishController {
         insertTextAtCaret(el, action.text);
         this.state = { ...this.state, raw_input: "", candidates: [] };
         this.ui.hidePopup();
+      } else if (action.type === "commit_and_update") {
+        insertTextAtCaret(el, action.text);
+        this.state = action.state;
+        this.ui.renderComposition(this.state, getCaretRect(el));
       } else if (action.type === "update") {
         this.state = action.state;
         this.ui.renderComposition(this.state, getCaretRect(el));
