@@ -119,3 +119,32 @@ struct RawKeyAction: Decodable {
         }
     }
 }
+
+public enum CangjieRadicals {
+    private static let table: [UInt8: Character] = [
+        UInt8(ascii: "a"): "日", UInt8(ascii: "b"): "月", UInt8(ascii: "c"): "金",
+        UInt8(ascii: "d"): "木", UInt8(ascii: "e"): "水", UInt8(ascii: "f"): "火",
+        UInt8(ascii: "g"): "土", UInt8(ascii: "h"): "竹", UInt8(ascii: "i"): "戈",
+        UInt8(ascii: "j"): "十", UInt8(ascii: "k"): "大", UInt8(ascii: "l"): "中",
+        UInt8(ascii: "m"): "一", UInt8(ascii: "n"): "弓", UInt8(ascii: "o"): "人",
+        UInt8(ascii: "p"): "心", UInt8(ascii: "q"): "手", UInt8(ascii: "r"): "口",
+        UInt8(ascii: "s"): "尸", UInt8(ascii: "t"): "廿", UInt8(ascii: "u"): "山",
+        UInt8(ascii: "v"): "女", UInt8(ascii: "w"): "田", UInt8(ascii: "x"): "難",
+        UInt8(ascii: "y"): "卜", UInt8(ascii: "z"): "重",
+    ]
+
+    /// Converts 1..5 ASCII letters into Cangjie radicals, or returns `nil` if empty, `> 5` chars, or non-letter.
+    public static func convert(_ rawInput: String) -> String? {
+        let utf8 = rawInput.utf8
+        let count = utf8.count
+        guard count >= 1, count <= 5 else { return nil }
+        var out = ""
+        out.reserveCapacity(count)
+        for byte in utf8 {
+            let lower = (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) ? byte + 32 : byte
+            guard let ch = table[lower] else { return nil }
+            out.append(ch)
+        }
+        return out
+    }
+}

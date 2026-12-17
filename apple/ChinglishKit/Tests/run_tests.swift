@@ -87,6 +87,15 @@ do {
     assert(ChinglishPreferences(defaults: defaults).popupDelayMs == 350, "prefs persisted popupDelayMs 350")
     defaults.removePersistentDomain(forName: suiteName)
 
+    // 4. Cangjie radicals conversion tests
+    assert(CangjieRadicals.convert("ab") == "日月", "ab -> 日月")
+    assert(CangjieRadicals.convert("AB") == "日月", "AB -> 日月")
+    assert(CangjieRadicals.convert("rrwj") == "口口田十", "rrwj -> 口口田十")
+    assert(CangjieRadicals.convert("zxab") == "重難日月", "zxab -> 重難日月")
+    assert(CangjieRadicals.convert("bicycl") == nil, ">5 chars returns nil")
+    assert(CangjieRadicals.convert("nei5") == nil, "digit returns nil")
+    assert(CangjieRadicals.convert("") == nil, "empty returns nil")
+
     print("ChinglishKit Swift tests: all assertions passed")
 } catch {
     fputs("FAIL: unexpected error: \(error)\n", stderr)

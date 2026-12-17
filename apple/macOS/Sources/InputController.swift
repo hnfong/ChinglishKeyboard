@@ -200,6 +200,22 @@ final class ChinglishInputController: IMKInputController {
         }
     }
 
+    private func setMarkedText(_ text: String, client: (any IMKTextInput)?) {
+        let len = text.utf16.count
+        client?.setMarkedText(
+            text,
+            selectionRange: NSRange(location: len, length: 0),
+            replacementRange: NSRange(location: NSNotFound, length: 0)
+        )
+    }
+
+    private func inlineMarkedText(for state: CompositionState, popupVisible: Bool) -> String {
+        if !popupVisible && preferences.enabledSources.contains(.cangjie) {
+            return CangjieRadicals.convert(state.rawInput) ?? state.rawInput
+        }
+        return state.rawInput
+    }
+
     private func showPanel(state: CompositionState, client: (any IMKTextInput)?) {
         let rect = caretRect(for: client)
         CandidatePanel.shared.update(state: state, caretRect: rect) { [weak self] idx in
@@ -226,21 +242,19 @@ final class ChinglishInputController: IMKInputController {
             return true
 
         case .update(let state):
-            let len = state.rawInput.utf16.count
-            client?.setMarkedText(
-                state.rawInput,
-                selectionRange: NSRange(location: len, length: 0),
-                replacementRange: NSRange(location: NSNotFound, length: 0)
-            )
             if state.rawInput.isEmpty {
                 cancelPendingPopup()
                 cachedCaretRect = nil
                 CandidatePanel.shared.hide()
+                setMarkedText("", client: client)
             } else if CandidatePanel.shared.isVisible || forceShowPopup || preferences.popupDelayMs <= 0 {
                 cancelPendingPopup()
+                setMarkedText(state.rawInput, client: client)
                 showPanel(state: state, client: client)
             } else {
-                // Debounce initial popup so fast Cangjie typing commits cleanly with zero window flicker.
+                // Show Cangjie radicals inline while <= 5 ASCII letters and before popup opens;
+                // automatically switches to Latin when input > 5 chars or when popup triggers.
+                setMarkedText(inlineMarkedText(for: state, popupVisible: false), client: client)
                 popupTimer?.cancel()
                 pendingState = state
                 let delayMs = preferences.popupDelayMs
@@ -248,6 +262,7 @@ final class ChinglishInputController: IMKInputController {
                     guard let self, let st = self.pendingState else { return }
                     self.pendingState = nil
                     self.popupTimer = nil
+                    self.setMarkedText(st.rawInput, client: self.activeClient)
                     self.showPanel(state: st, client: self.activeClient)
                 }
                 popupTimer = work
