@@ -99,6 +99,33 @@ def load_word_counts(path: str) -> dict:
     return counts
 
 
+def load_rime_cangjie_symbols(path: str) -> list:
+    """Parse Rime cangjie.3-symbols-zx.dict.yaml (`columns: [code, text]`)."""
+    items = []
+    if not os.path.isfile(path):
+        return items
+    in_body = False
+    with open(path, "r", encoding="utf-8") as f:
+        for raw_line in f:
+            line = raw_line.rstrip("\r\n")
+            stripped = line.strip()
+            if not in_body:
+                if stripped == "...":
+                    in_body = True
+                continue
+            if not stripped or stripped.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) < 2:
+                continue
+            code = parts[0].strip().lower()
+            sym = parts[1].strip("\r\n")
+            if not code or not code.isalpha() or not sym:
+                continue
+            items.append((code, sym))
+    return items
+
+
 def main():
     english_csv = os.path.join(RAW_DIR, "englishindex.csv")
     jyutpings_csv = os.path.join(RAW_DIR, "jyutpings.csv")
@@ -242,13 +269,21 @@ def main():
             if matched_any:
                 jyutping_word_count += 1
 
-    # Emit Cangjie entries from Unihan kCangjie
+    # Emit Cangjie entries from Unihan kCangjie + ZX symbols YAML
     cangjie_entries = {}
     for ch, code in cangjie_map.items():
         if not code or not code.isalpha():
             continue
         w = char_weight(ch, corpus_freq, hk_glyph, grade_level, core_2020)
         ck = (code, ch)
+        if w > cangjie_entries.get(ck, 0):
+            cangjie_entries[ck] = w
+
+    zx_yaml = os.path.join(RAW_DIR, "cangjie.3-symbols-zx.dict.yaml")
+    zx_items = load_rime_cangjie_symbols(zx_yaml)
+    for idx, (code, sym) in enumerate(zx_items):
+        w = max(100, 1500 - idx)
+        ck = (code, sym)
         if w > cangjie_entries.get(ck, 0):
             cangjie_entries[ck] = w
 
@@ -264,7 +299,7 @@ def main():
     p_jp, n_jp = write_tsv("cantonese.tsv", cantonese_entries)
 
     print(f"Extracted English:   {n_en:>7} entries -> {p_en}")
-    print(f"Extracted Cangjie:   {n_cj:>7} entries -> {p_cj}")
+    print(f"Extracted Cangjie:   {n_cj:>7} entries ({len(zx_items)} ZX symbols) -> {p_cj}")
     print(
         f"Extracted Cantonese: {n_jp:>7} entries ({jyutping_chars} chars + {jyutping_word_count} words) -> {p_jp}"
     )

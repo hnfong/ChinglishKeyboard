@@ -30,8 +30,8 @@ pub fn read_tsv(path: &Path) -> Result<Vec<RawRow>, String> {
     let mut rows = Vec::new();
     for (line_no, line_res) in reader.lines().enumerate() {
         let line = line_res.map_err(|e| format!("read error in {}: {e}", path.display()))?;
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+        let trimmed = line.trim_end_matches(&['\r', '\n'][..]);
+        if trimmed.trim().is_empty() || trimmed.trim_start().starts_with('#') {
             continue;
         }
         let mut parts = trimmed.split('\t');
@@ -56,7 +56,8 @@ pub fn read_tsv(path: &Path) -> Result<Vec<RawRow>, String> {
             _ => 100,
         };
         let key = raw_key.trim().to_ascii_lowercase();
-        let output = raw_out.trim().to_string();
+        // Preserve full-width ideographic space (\u3000) while trimming ASCII spaces.
+        let output = raw_out.trim_matches(' ').to_string();
         if key.is_empty() || output.is_empty() {
             continue;
         }

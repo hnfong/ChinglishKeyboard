@@ -132,6 +132,8 @@ mod tests {
         assert!(engine.query("daance").iter().any(|c| c.text == "單車"));
         assert!(engine.query("dc").iter().any(|c| c.text == "單車"));
         assert!(engine.query("nh").iter().any(|c| c.text == "你好"));
+        assert_eq!(engine.query("zxab")[0].text, "，");
+        assert_eq!(engine.query("zxad")[0].text, "。");
     }
 
     #[test]
@@ -158,6 +160,12 @@ mod tests {
             ("daan1ce1", "單車"),
             ("daanqceq", "單車"),
             ("daance", "單車"),
+            ("zxab", "，"),
+            ("ZXAB", "，"),
+            ("zxad", "。"),
+            ("zxcd", "「"),
+            ("zxce", "」"),
+            ("zxaa", "\u{3000}"),
         ];
         for (q, expected) in cases {
             let t0 = Instant::now();

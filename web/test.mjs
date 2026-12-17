@@ -223,6 +223,11 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   assert.equal(realBridge.query("daan1ce1", 5)[0].text, "單車");
   assert.equal(realBridge.query("daanqceq", 5)[0].text, "單車");
   assert.equal(realBridge.query("daance", 5)[0].text, "單車");
+  assert.equal(realBridge.query("zxab", 5)[0].text, "，");
+  assert.equal(realBridge.query("ZXAB", 5)[0].text, "，");
+  assert.equal(realBridge.query("zxad", 5)[0].text, "。");
+  assert.equal(realBridge.query("zxcd", 5)[0].text, "「");
+  assert.equal(realBridge.query("zxce", 5)[0].text, "」");
 
   const dcRes = realBridge.query("dc", 12).map((c) => c.text);
   assert.equal(dcRes[0], "朳");
