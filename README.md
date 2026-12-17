@@ -4,6 +4,12 @@ Type Chinese the way Hongkongers actually think — **English, Cangjie, and Cant
 
 (Human comment: vibe coded project. I disclaim all moral responsibility from this project except the data in `data/raw/`)
 
+## Demo
+
+[![ChinglishKeyboard Demo](docs/demo-poster.png)](docs/demo.mov)
+
+*[Watch the full demo video (`docs/demo.mov`)](docs/demo.mov)*
+
 ---
 
 ## Unique Features
@@ -35,12 +41,12 @@ Tired of reaching for the number row for tones or accidentally typing `5` instea
 
 ### 4. Smart Direct Chinese Punctuation
 Type Chinese punctuation directly without breaking your flow:
-- `, . ? ! ; : ( ) [ ] { } \ < > ~ " '` map straight to `， 。 ？ ！ ； ： （ ） 「 」 『 』 、 《 》 ～ “ ” ‘ ’` (with automatic open/close quote pairing).
+- `, . ? ! ; : ( ) [ ] { } \ < > ~ " '` map straight to `， 。 ？ ！ ； ： （ ） 【 】 『 』 、 《 》 ～ “ ” ‘ ’` (with automatic open/close quote pairing).
 - **One-stroke auto-commit**: Pressing punctuation while composing commits your candidate + punctuation together (`bicycle.` → `單車。`, `neit?` → `你？`, `AB,` → `明，`).
 - Toggle full-width/half-width anytime with the **`，。` / `,.`** button.
 
 ### 5. Effortless "Chinglish" Flow
-- Press **`Enter`** at any time to commit your raw English text as-is.
+- Press **`Enter`** to commit your raw English text as-is (or commit the highlighted Chinese candidate if you navigated the popup with arrow keys).
 - Press **`Space`** to commit the highlighted Chinese candidate.
 - Press **`Ctrl+Space`** (or click **`中 / EN`**) to toggle the IME on or off.
 - Toggle **`EN`**, **`倉`**, or **`粵`** individually in the floating status bar whenever you want to focus on a subset of schemes.
