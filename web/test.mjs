@@ -14,6 +14,7 @@ const sandbox = {
   TextEncoder,
   TextDecoder,
   Uint8Array,
+  WebAssembly,
   Promise,
   Error,
   JSON,
@@ -193,6 +194,67 @@ assert.equal(commitRes.text, "你");
 for (const mode of [0, 1, 2]) {
   const res = bridge.setToneMode(mode);
   assert.equal(res.state.tone_mode, mode);
+}
+
+// 3. Real compiled WASM + real chinglish.ckdict end-to-end verification
+const realWasmPath = path.join(__dirname, "dist", "chinglishkeyboard.wasm");
+const realDictPath = path.join(__dirname, "dist", "chinglish.ckdict");
+if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
+  const wasmBytes = fs.readFileSync(realWasmPath);
+  const dictBytes = fs.readFileSync(realDictPath);
+
+  const realBridge = new ck.WasmBridge();
+  const realInit = await realBridge.loadFromBytes(wasmBytes, dictBytes);
+  assert.equal(realInit.state.tone_mode, 1);
+
+  assert.equal(realBridge.query("bicycle", 5)[0].text, "單車");
+  assert.equal(realBridge.query("bicy", 5)[0].text, "單車");
+  assert.equal(realBridge.query("AB", 5)[0].text, "明");
+  assert.equal(realBridge.query("ab", 5)[0].text, "明");
+  assert.equal(realBridge.query("nei5", 5)[0].text, "你");
+  assert.equal(realBridge.query("neit", 5)[0].text, "你");
+  assert.ok(realBridge.query("daanqceq", 5).some((c) => c.text === "單車"));
+
+  // Mode 1 (default): QWERTY + context-aware 1-6
+  for (const ch of ["n", "e", "i", "5"]) {
+    const act = realBridge.handleKey(ch);
+    assert.equal(act.type, "update");
+  }
+  let st = realBridge.getState().state;
+  assert.equal(st.raw_input, "nei5");
+  assert.equal(st.candidates[0].text, "你");
+  assert.deepEqual(realBridge.selectCandidate(0), { type: "commit", text: "你" });
+
+  // Mode 2: QWERTY + strict 1-9 candidate selection
+  realBridge.setToneMode(2);
+  for (const ch of ["n", "e", "i"]) {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey("1"), { type: "commit", text: "你" });
+  for (const ch of ["n", "e", "i", "t"]) {
+    realBridge.handleKey(ch);
+  }
+  assert.equal(realBridge.getState().state.candidates[0].text, "你");
+  realBridge.reset();
+
+  // Mode 0: Disabled QWERTY + context-aware 1-6
+  realBridge.setToneMode(0);
+  for (const ch of ["n", "e", "i", "t"]) {
+    realBridge.handleKey(ch);
+  }
+  const mode0Neit = realBridge.getState().state.candidates;
+  assert.ok(!mode0Neit.some((c) => c.text === "你"));
+  realBridge.handleKey("Backspace");
+  realBridge.handleKey("5");
+  st = realBridge.getState().state;
+  assert.equal(st.raw_input, "nei5");
+  assert.equal(st.candidates[0].text, "你");
+
+  console.log(
+    `web/test.mjs: real WASM (${wasmBytes.length} bytes) + real .ckdict (${dictBytes.length} bytes) E2E passed`
+  );
+} else {
+  console.log("web/test.mjs: real WASM/dict not found, skipped real E2E section");
 }
 
 console.log("web/test.mjs: all assertions passed");

@@ -46,6 +46,18 @@ def main():
         shutil.copy2(compiled_dict, dst_dict)
         print(f"Copied {dst_dict} ({os.path.getsize(dst_dict)} bytes)")
 
+    compiled_wasm = os.path.join(
+        PROJECT_DIR,
+        "target",
+        "wasm32-unknown-unknown",
+        "release",
+        "chinglish_wasm.wasm",
+    )
+    if os.path.isfile(compiled_wasm):
+        dst_wasm = os.path.join(DIST_DIR, "chinglishkeyboard.wasm")
+        shutil.copy2(compiled_wasm, dst_wasm)
+        print(f"Copied {dst_wasm} ({os.path.getsize(dst_wasm)} bytes)")
+
 
 if __name__ == "__main__":
     main()
