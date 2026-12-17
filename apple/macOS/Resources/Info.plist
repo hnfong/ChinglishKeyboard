@@ -3,11 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_Hant</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>ChinglishKeyboard</string>
 	<key>CFBundleExecutable</key>
 	<string>ChinglishKeyboard</string>
+	<key>CFBundleIconFile</key>
+	<string>ChinglishIcon.icns</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.chinglishkeyboard.inputmethod.ChinglishKeyboard</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -26,12 +28,18 @@
 		<dict>
 			<key>com.chinglishkeyboard.inputmethod.ChinglishKeyboard</key>
 			<dict>
+				<key>TISIconIsTemplate</key>
+				<true/>
 				<key>TISIntendedLanguage</key>
 				<string>zh-Hant</string>
+				<key>tsInputModeDefaultStateKey</key>
+				<true/>
 				<key>tsInputModeIsVisibleKey</key>
 				<true/>
 				<key>tsInputModeMenuIconFileKey</key>
-				<string></string>
+				<string>ChinglishIcon.tiff</string>
+				<key>tsInputModePaletteIconFileKey</key>
+				<string>ChinglishIcon.tiff</string>
 				<key>tsInputModePrimaryInScriptKey</key>
 				<true/>
 			</dict>
@@ -45,13 +53,15 @@
 	<string>ChinglishKeyboard_Connection</string>
 	<key>InputMethodServerControllerClass</key>
 	<string>ChinglishInputController</string>
-	<key>LSBackgroundOnly</key>
-	<true/>
+	<key>InputMethodServerPreferencesWindowControllerClass</key>
+	<string>ChinglishPreferencesWindowController</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>TISIconIsTemplate</key>
 	<true/>
 	<key>TISIntendedLanguage</key>
 	<string>zh-Hant</string>
@@ -60,5 +70,7 @@
 		<string>Hant</string>
 		<string>Latn</string>
 	</array>
+	<key>tsInputMethodIconFileKey</key>
+	<string>ChinglishIcon.tiff</string>
 </dict>
 </plist>

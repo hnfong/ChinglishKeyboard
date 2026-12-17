@@ -11,11 +11,27 @@ final class ChinglishInputController: IMKInputController {
     private var popupTimer: DispatchWorkItem?
     private var pendingState: CompositionState?
 
+    private var prefsObserver: NSObjectProtocol?
+
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         super.init(server: server, delegate: delegate, client: inputClient)
         if let engine = AppContext.engine, let created = try? ChinglishSession(engine: engine) {
             created.apply(preferences)
             self.session = created
+        }
+        prefsObserver = NotificationCenter.default.addObserver(
+            forName: .chinglishPreferencesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            self.session?.apply(self.preferences)
+        }
+    }
+
+    deinit {
+        if let prefsObserver {
+            NotificationCenter.default.removeObserver(prefsObserver)
         }
     }
 
@@ -81,108 +97,18 @@ final class ChinglishInputController: IMKInputController {
 
     override func menu() -> NSMenu! {
         let menu = NSMenu(title: "ChinglishKeyboard")
-
-        for mode in [
-            ToneInputMode.qwertyStrictDigitSelect,
-            ToneInputMode.qwertyAndContextDigits,
-            ToneInputMode.disabled,
-        ] {
-            let item = NSMenuItem(
-                title: mode.displayName,
-                action: #selector(selectToneMode(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.tag = Int(mode.rawValue)
-            item.state = (preferences.toneMode == mode) ? .on : .off
-            menu.addItem(item)
-        }
-
-        menu.addItem(.separator())
-
-        let sourceItems: [(String, SourceMask)] = [
-            ("English (EN)", .english),
-            ("Cangjie (倉)", .cangjie),
-            ("Cantonese (粵)", .cantonese),
-        ]
-        for (title, bit) in sourceItems {
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(toggleSource(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.tag = Int(bit.rawValue)
-            item.state = preferences.enabledSources.contains(bit) ? .on : .off
-            menu.addItem(item)
-        }
-
-        menu.addItem(.separator())
-
-        let punctItem = NSMenuItem(
-            title: "Full-width Punctuation (，。)",
-            action: #selector(toggleFullWidthPunct(_:)),
+        let settingsItem = NSMenuItem(
+            title: "ChinglishKeyboard Settings…",
+            action: #selector(showPreferences(_:)),
             keyEquivalent: ""
         )
-        punctItem.target = self
-        punctItem.state = preferences.fullWidthPunct ? .on : .off
-        menu.addItem(punctItem)
-
-        let delayMenu = NSMenu(title: "Popup Delay")
-        let delayOptions: [(String, Int)] = [
-            ("Instant (0 ms)", 0),
-            ("100 ms", 100),
-            ("200 ms (Default)", 200),
-            ("350 ms", 350),
-            ("500 ms", 500),
-        ]
-        for (title, ms) in delayOptions {
-            let item = NSMenuItem(
-                title: title,
-                action: #selector(selectPopupDelay(_:)),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.tag = ms
-            item.state = (preferences.popupDelayMs == ms) ? .on : .off
-            delayMenu.addItem(item)
-        }
-        let delayRoot = NSMenuItem(title: "Candidate Popup Delay", action: nil, keyEquivalent: "")
-        delayRoot.submenu = delayMenu
-        menu.addItem(delayRoot)
-
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         return menu
     }
 
-    @objc private func selectToneMode(_ sender: NSMenuItem) {
-        guard let mode = ToneInputMode(rawValue: UInt8(clamping: sender.tag)) else { return }
-        preferences.toneMode = mode
-        session?.setToneMode(mode)
-    }
-
-    @objc private func toggleSource(_ sender: NSMenuItem) {
-        let bit = SourceMask(rawValue: UInt8(clamping: sender.tag))
-        var next = preferences.enabledSources
-        if next.contains(bit) {
-            next.remove(bit)
-        } else {
-            next.insert(bit)
-        }
-        if next.isEmpty {
-            next = bit
-        }
-        preferences.enabledSources = next
-        session?.setSources(next)
-    }
-
-    @objc private func toggleFullWidthPunct(_ sender: NSMenuItem) {
-        let next = !preferences.fullWidthPunct
-        preferences.fullWidthPunct = next
-        session?.setFullWidthPunct(next)
-    }
-
-    @objc private func selectPopupDelay(_ sender: NSMenuItem) {
-        preferences.popupDelayMs = sender.tag
+    override func showPreferences(_ sender: Any!) {
+        PreferencesWindowController.shared.show()
     }
 
     private func cancelPendingPopup() {

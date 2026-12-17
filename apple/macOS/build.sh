@@ -40,7 +40,17 @@ rm -rf "${APP_DIR}"
 mkdir -p "${APP_DIR}/Contents/MacOS" "${APP_DIR}/Contents/Resources"
 
 cp "${SCRIPT_DIR}/Resources/Info.plist" "${APP_DIR}/Contents/Info.plist"
+cp -R "${SCRIPT_DIR}/Resources/"*.lproj "${APP_DIR}/Contents/Resources/"
 cp "${DICT_FILE}" "${APP_DIR}/Contents/Resources/chinglish.ckdict"
+
+echo "Generating macOS icons..."
+ICON_GEN_BIN="${TMPDIR}/generate_icons"
+swiftc -O \
+  -module-cache-path "${TMPDIR}/swift-cache" \
+  -framework Cocoa \
+  -o "${ICON_GEN_BIN}" \
+  "${SCRIPT_DIR}/Scripts/generate_icons.swift"
+"${ICON_GEN_BIN}" "${APP_DIR}/Contents/Resources"
 
 echo "Building ChinglishKeyboard.app..."
 swiftc -O \
@@ -58,6 +68,9 @@ swiftc -O \
   "${SCRIPT_DIR}/Sources"/*.swift
 
 plutil -lint "${APP_DIR}/Contents/Info.plist"
+for strings_file in "${APP_DIR}/Contents/Resources/"*.lproj/InfoPlist.strings; do
+  plutil -lint "${strings_file}"
+done
 codesign --force --deep --sign - "${APP_DIR}"
 codesign --verify --verbose=2 "${APP_DIR}"
 
