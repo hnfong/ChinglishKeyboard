@@ -1,4 +1,4 @@
-.PHONY: all tmp extract dict wasm ffi web test query serve clean
+.PHONY: all tmp extract dict wasm ffi web test test-swift macos macos-install-help query serve clean
 
 export TMPDIR := $(CURDIR)/tmp
 
@@ -50,6 +50,38 @@ test: tmp
 	cargo test --release -p chinglish-dict-builder -- --nocapture
 	node web/test.mjs
 
+test-swift: ffi
+	@mkdir -p apple/ChinglishKit/.build "$(TMPDIR)/swift-cache"
+	swiftc -O \
+		-module-cache-path "$(TMPDIR)/swift-cache" \
+		-module-name ChinglishKit \
+		-emit-module -emit-library -static \
+		-emit-module-path apple/ChinglishKit/.build/ChinglishKit.swiftmodule \
+		-Xcc -fmodule-map-file=apple/ChinglishKit/Sources/CChinglish/module.modulemap \
+		-I apple/ChinglishKit/Sources/CChinglish/include \
+		-o apple/ChinglishKit/.build/libChinglishKit.a \
+		apple/ChinglishKit/Sources/ChinglishKit/*.swift
+	swiftc -O \
+		-module-cache-path "$(TMPDIR)/swift-cache" \
+		-I apple/ChinglishKit/.build \
+		-Xcc -fmodule-map-file=apple/ChinglishKit/Sources/CChinglish/module.modulemap \
+		-I apple/ChinglishKit/Sources/CChinglish/include \
+		-L apple/ChinglishKit/.build \
+		-L target/release \
+		-lChinglishKit -lchinglish_ffi \
+		-o apple/ChinglishKit/.build/run_tests \
+		apple/ChinglishKit/Tests/run_tests.swift
+	./apple/ChinglishKit/.build/run_tests "$(COMPILED_DIR)/chinglish.ckdict"
+
+macos: ffi
+	bash apple/macOS/build.sh
+
+macos-install-help:
+	@echo "To install ChinglishKeyboard on macOS:"
+	@echo "  cp -R apple/macOS/build/ChinglishKeyboard.app ~/Library/Input\\ Methods/"
+	@echo "  killall ChinglishKeyboard 2>/dev/null || true"
+	@echo "Then enable it in System Settings -> Keyboard -> Input Sources."
+
 query: tmp
 	@test -n "$(Q)" || (echo "Usage: make query Q=<input> [LIMIT=15] [MODE=2] [SOURCES=7]" >&2; exit 2)
 	@cargo build --release --quiet -p chinglish-dict-builder --bin chinglish-query
@@ -59,5 +91,5 @@ serve:
 	python3 -m http.server 8000 --directory web
 
 clean:
-	rm -rf "$(PROCESSED_DIR)" "$(COMPILED_DIR)"/*.ckdict web/dist/*.ckdict web/dist/*.wasm "$(TMPDIR)"
+	rm -rf "$(PROCESSED_DIR)" "$(COMPILED_DIR)"/*.ckdict web/dist/*.ckdict web/dist/*.wasm apple/macOS/build apple/ChinglishKit/.build "$(TMPDIR)"
 	cargo clean

@@ -1,0 +1,218 @@
+import Cocoa
+import InputMethodKit
+import ChinglishKit
+
+@objc(ChinglishInputController)
+final class ChinglishInputController: IMKInputController {
+    private let preferences = ChinglishPreferences()
+    private var session: ChinglishSession?
+    private weak var activeClient: (any IMKTextInput)?
+
+    override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
+        super.init(server: server, delegate: delegate, client: inputClient)
+        if let engine = AppContext.engine, let created = try? ChinglishSession(engine: engine) {
+            created.apply(preferences)
+            self.session = created
+        }
+    }
+
+    override func activateServer(_ sender: Any!) {
+        super.activateServer(sender)
+        session?.apply(preferences)
+        activeClient = sender as? any IMKTextInput
+    }
+
+    override func deactivateServer(_ sender: Any!) {
+        session?.reset()
+        CandidatePanel.shared.hide()
+        if let client = (sender as? any IMKTextInput) ?? activeClient {
+            client.setMarkedText(
+                "",
+                selectionRange: NSRange(location: 0, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0)
+            )
+        }
+        activeClient = nil
+        super.deactivateServer(sender)
+    }
+
+    override func commitComposition(_ sender: Any!) {
+        guard let session, let state = session.state(), !state.rawInput.isEmpty else {
+            CandidatePanel.shared.hide()
+            return
+        }
+        let text = state.candidates.indices.contains(state.highlighted)
+            ? state.candidates[state.highlighted].text
+            : state.rawInput
+        session.reset()
+        CandidatePanel.shared.hide()
+        if let client = (sender as? any IMKTextInput) ?? activeClient {
+            client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+    }
+
+    override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+        guard let event, event.type == .keyDown, let session else {
+            return false
+        }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.command) || flags.contains(.control) || flags.contains(.option) {
+            return false
+        }
+
+        let client = (sender as? any IMKTextInput) ?? activeClient
+        activeClient = client
+
+        guard let keyName = mappedKeyName(for: event) else {
+            return false
+        }
+
+        let shift = flags.contains(.shift)
+        let action = session.handleKey(keyName, shift: shift)
+        return applyAction(action, client: client)
+    }
+
+    override func menu() -> NSMenu! {
+        let menu = NSMenu(title: "ChinglishKeyboard")
+
+        for mode in [
+            ToneInputMode.qwertyStrictDigitSelect,
+            ToneInputMode.qwertyAndContextDigits,
+            ToneInputMode.disabled,
+        ] {
+            let item = NSMenuItem(
+                title: mode.displayName,
+                action: #selector(selectToneMode(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.tag = Int(mode.rawValue)
+            item.state = (preferences.toneMode == mode) ? .on : .off
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+
+        let sourceItems: [(String, SourceMask)] = [
+            ("English (EN)", .english),
+            ("Cangjie (倉)", .cangjie),
+            ("Cantonese (粵)", .cantonese),
+        ]
+        for (title, bit) in sourceItems {
+            let item = NSMenuItem(
+                title: title,
+                action: #selector(toggleSource(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.tag = Int(bit.rawValue)
+            item.state = preferences.enabledSources.contains(bit) ? .on : .off
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+
+        let punctItem = NSMenuItem(
+            title: "Full-width Punctuation (，。)",
+            action: #selector(toggleFullWidthPunct(_:)),
+            keyEquivalent: ""
+        )
+        punctItem.target = self
+        punctItem.state = preferences.fullWidthPunct ? .on : .off
+        menu.addItem(punctItem)
+
+        return menu
+    }
+
+    @objc private func selectToneMode(_ sender: NSMenuItem) {
+        guard let mode = ToneInputMode(rawValue: UInt8(clamping: sender.tag)) else { return }
+        preferences.toneMode = mode
+        session?.setToneMode(mode)
+    }
+
+    @objc private func toggleSource(_ sender: NSMenuItem) {
+        let bit = SourceMask(rawValue: UInt8(clamping: sender.tag))
+        var next = preferences.enabledSources
+        if next.contains(bit) {
+            next.remove(bit)
+        } else {
+            next.insert(bit)
+        }
+        if next.isEmpty {
+            next = bit
+        }
+        preferences.enabledSources = next
+        session?.setSources(next)
+    }
+
+    @objc private func toggleFullWidthPunct(_ sender: NSMenuItem) {
+        let next = !preferences.fullWidthPunct
+        preferences.fullWidthPunct = next
+        session?.setFullWidthPunct(next)
+    }
+
+    private func applyAction(_ action: KeyAction, client: (any IMKTextInput)?) -> Bool {
+        switch action {
+        case .passThrough:
+            return false
+
+        case .commit(let text):
+            CandidatePanel.shared.hide()
+            client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+            return true
+
+        case .update(let state):
+            let len = state.rawInput.utf16.count
+            client?.setMarkedText(
+                state.rawInput,
+                selectionRange: NSRange(location: len, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0)
+            )
+            if state.rawInput.isEmpty {
+                CandidatePanel.shared.hide()
+            } else {
+                let rect = caretRect(for: client)
+                CandidatePanel.shared.update(state: state, caretRect: rect) { [weak self] idx in
+                    guard let self, let session = self.session else { return }
+                    let act = session.selectCandidate(at: idx)
+                    _ = self.applyAction(act, client: self.activeClient)
+                }
+            }
+            return true
+        }
+    }
+
+    private func caretRect(for client: (any IMKTextInput)?) -> NSRect {
+        var rect = NSRect(x: 200, y: 400, width: 2, height: 18)
+        if let client {
+            _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &rect)
+        }
+        return rect
+    }
+
+    private func mappedKeyName(for event: NSEvent) -> String? {
+        switch event.keyCode {
+        case 36, 76: return "Enter"
+        case 51: return "Backspace"
+        case 53: return "Escape"
+        case 48: return "Tab"
+        case 49: return " "
+        case 125: return "ArrowDown"
+        case 126: return "ArrowUp"
+        case 124: return "ArrowRight"
+        case 123: return "ArrowLeft"
+        case 116: return "PageUp"
+        case 121: return "PageDown"
+        default:
+            break
+        }
+
+        if let chars = event.characters, chars.count == 1, let scalar = chars.unicodeScalars.first, scalar.isASCII {
+            return chars
+        }
+        if let chars = event.charactersIgnoringModifiers, chars.count == 1, let scalar = chars.unicodeScalars.first, scalar.isASCII {
+            return chars
+        }
+        return nil
+    }
+}
