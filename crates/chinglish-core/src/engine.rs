@@ -212,7 +212,21 @@ impl<'a> Engine<'a> {
                 SourceKind::English => vec![q.clone()],
                 SourceKind::Cangjie => {
                     if q.len() <= 5 && q.bytes().all(|b| b.is_ascii_lowercase()) {
-                        vec![q.clone()]
+                        if q.len() >= 2 && !q.starts_with("zx") && q.as_bytes().contains(&b'z') {
+                            for km in self.dict.query_cangjie_wildcard(&q, per_source_limit) {
+                                self.record_match(
+                                    &mut by_output,
+                                    SourceKind::Cangjie,
+                                    &km,
+                                    None,
+                                    0,
+                                    0,
+                                );
+                            }
+                            Vec::new()
+                        } else {
+                            vec![q.clone()]
+                        }
                     } else {
                         Vec::new()
                     }

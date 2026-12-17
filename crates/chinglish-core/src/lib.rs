@@ -579,6 +579,58 @@ mod tests {
     }
 
     #[test]
+    fn test_cangjie_z_wildcard() {
+        let blob = build_test_ckdict(
+            &[("zoo", "動物園", 1200)],
+            &[
+                ("onf", "你", 1000),
+                ("otf", "無", 900),
+                ("ohvf", "係", 950),
+                ("zxab", "，", 1000),
+            ],
+            &[("zoi", "再", 1000)],
+        );
+        let dict = Dictionary::from_bytes(&blob).unwrap();
+        let engine = Engine::new(&dict, EngineConfig::default());
+
+        // Single-radical Z wildcard ('ozf' matches 'onf' and 'otf', not 4-char 'ohvf')
+        let ozf = engine.query("ozf");
+        assert_eq!(ozf[0].text, "你");
+        assert_eq!(ozf[0].hint, "onf");
+        assert!(ozf.iter().any(|c| c.text == "無" && c.hint == "otf"));
+        assert!(!ozf.iter().any(|c| c.text == "係"));
+        assert_eq!(engine.query("OZF")[0].text, "你");
+
+        // Multi-Z leading wildcard ('zzzf' matches 4-char 'ohvf')
+        let zzzf = engine.query("zzzf");
+        assert_eq!(zzzf[0].text, "係");
+        assert_eq!(zzzf[0].hint, "ohvf");
+
+        // 'zx..' still matches symbol codes, while wildcard never matches 'zx..'
+        assert_eq!(engine.query("zxab")[0].text, "，");
+        let zzzb = engine.query("zzzb");
+        assert!(!zzzb.iter().any(|c| c.text == "，"));
+
+        // Exact English/Cantonese words with 'z' keep #1 over wildcard Cangjie matches
+        assert_eq!(engine.query("zoo")[0].text, "動物園");
+        assert_eq!(engine.query("zoi")[0].text, "再");
+
+        // Wildcard matches require Space popup before committing (no 1-stroke unique auto-commit)
+        let mut s = ImeSession::new(engine);
+        for ch in ["o", "z", "f"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert!(matches!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::UpdateComposition(_)
+        ));
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(" ")),
+            KeyAction::Commit("你".to_string())
+        );
+    }
+
+    #[test]
     fn test_porter_stemmer_and_bang_stem_lookup() {
         assert_eq!(porter_stem("briefcases"), "briefcas");
         assert_eq!(porter_stem("bicycles"), "bicycl");

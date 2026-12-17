@@ -19,6 +19,42 @@ const POSTING_ENTRY_SIZE: usize = 8;
 const KEY_ENTRY_SIZE: usize = 16;
 const BLOCK_MAX_SIZE: usize = 8;
 
+#[derive(Copy, Clone, Eq, PartialEq)]
+struct BlockNode {
+    max_weight: u32,
+    block_idx: usize,
+}
+impl Ord for BlockNode {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.max_weight
+            .cmp(&other.max_weight)
+            .then_with(|| other.block_idx.cmp(&self.block_idx))
+    }
+}
+impl PartialOrd for BlockNode {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+#[derive(Copy, Clone, Eq, PartialEq)]
+struct EntryNode {
+    weight: u32,
+    idx: usize,
+}
+impl Ord for EntryNode {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.weight
+            .cmp(&other.weight)
+            .then_with(|| other.idx.cmp(&self.idx))
+    }
+}
+impl PartialOrd for EntryNode {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
 /// Errors returned when validating a `.ckdict` byte slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DictError {
@@ -446,48 +482,12 @@ impl<'a> Dictionary<'a> {
         let last_block = (hi - 1) / BLOCK_SIZE;
 
         // Fast-path boundary blocks, or push all overlapping blocks to a max-heap.
-        #[derive(Copy, Clone, Eq, PartialEq)]
-        struct BlockNode {
-            max_weight: u32,
-            block_idx: usize,
-        }
-        impl Ord for BlockNode {
-            fn cmp(&self, other: &Self) -> Ordering {
-                self.max_weight
-                    .cmp(&other.max_weight)
-                    .then_with(|| other.block_idx.cmp(&self.block_idx))
-            }
-        }
-        impl PartialOrd for BlockNode {
-            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-                Some(self.cmp(other))
-            }
-        }
-
         let mut block_heap = BinaryHeap::with_capacity(last_block - first_block + 1);
         for b in first_block..=last_block {
             block_heap.push(BlockNode {
                 max_weight: self.read_block_max(sec, b),
                 block_idx: b,
             });
-        }
-
-        #[derive(Copy, Clone, Eq, PartialEq)]
-        struct EntryNode {
-            weight: u32,
-            idx: usize,
-        }
-        impl Ord for EntryNode {
-            fn cmp(&self, other: &Self) -> Ordering {
-                self.weight
-                    .cmp(&other.weight)
-                    .then_with(|| other.idx.cmp(&self.idx))
-            }
-        }
-        impl PartialOrd for EntryNode {
-            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-                Some(self.cmp(other))
-            }
         }
 
         let mut top_heap: BinaryHeap<Reverse<EntryNode>> = BinaryHeap::with_capacity(target + 1);
@@ -534,6 +534,104 @@ impl<'a> Dictionary<'a> {
             b.max_weight
                 .cmp(&a.max_weight)
                 .then_with(|| a.key.len().cmp(&b.key.len()))
+                .then_with(|| a.key.cmp(b.key))
+        });
+        out
+    }
+
+    /// Queries Cangjie keys matching `pattern` where `b'z'` acts as a single-radical wildcard
+    /// (excluding `zx..` symbol keys), accelerated via literal-prefix narrowing + `BlockMax` pruning.
+    pub fn query_cangjie_wildcard(&self, pattern: &str, limit: usize) -> Vec<KeyMatch<'a>> {
+        let pat = pattern.as_bytes();
+        let pat_len = pat.len();
+        if limit == 0 || pat_len < 2 || pat_len > 5 {
+            return Vec::new();
+        }
+        let Some(first_z) = pat.iter().position(|&b| b == b'z') else {
+            return Vec::new();
+        };
+
+        let sec = self.sources[SourceKind::Cangjie as usize];
+        if sec.entries_count == 0 {
+            return Vec::new();
+        }
+
+        let (lo, hi) = if first_z == 0 {
+            (0, sec.entries_count)
+        } else {
+            self.prefix_range(SourceKind::Cangjie, &pat[..first_z])
+        };
+        if lo >= hi {
+            return Vec::new();
+        }
+
+        let first_block = lo / BLOCK_SIZE;
+        let last_block = (hi - 1) / BLOCK_SIZE;
+        let mut block_heap = BinaryHeap::with_capacity(last_block - first_block + 1);
+        for b in first_block..=last_block {
+            block_heap.push(BlockNode {
+                max_weight: self.read_block_max(sec, b),
+                block_idx: b,
+            });
+        }
+
+        let mut top_heap: BinaryHeap<Reverse<EntryNode>> = BinaryHeap::with_capacity(limit + 1);
+        while let Some(block) = block_heap.pop() {
+            if top_heap.len() >= limit {
+                if let Some(Reverse(min_top)) = top_heap.peek() {
+                    if block.max_weight <= min_top.weight {
+                        break;
+                    }
+                }
+            }
+            let b_start = (block.block_idx * BLOCK_SIZE).max(lo);
+            let b_end = ((block.block_idx + 1) * BLOCK_SIZE).min(hi);
+            for idx in b_start..b_end {
+                let off = sec.entries_off + idx * KEY_ENTRY_SIZE;
+                let key_len = read_u16(self.data, off + 4) as usize;
+                if key_len != pat_len {
+                    continue;
+                }
+                let w = read_u32(self.data, off + 12);
+                let node = EntryNode { weight: w, idx };
+                if top_heap.len() >= limit {
+                    if let Some(Reverse(min_top)) = top_heap.peek() {
+                        if node <= *min_top {
+                            continue;
+                        }
+                    }
+                }
+
+                let key_off = read_u32(self.data, off) as usize;
+                let abs = self.strings_off + key_off;
+                let kb = &self.data[abs..abs + key_len];
+                if kb.starts_with(b"zx") {
+                    continue;
+                }
+                if pat[first_z..]
+                    .iter()
+                    .zip(&kb[first_z..])
+                    .any(|(&pb, &cb)| pb != b'z' && pb != cb)
+                {
+                    continue;
+                }
+
+                if top_heap.len() < limit {
+                    top_heap.push(Reverse(node));
+                } else {
+                    top_heap.pop();
+                    top_heap.push(Reverse(node));
+                }
+            }
+        }
+
+        let mut out: Vec<KeyMatch<'a>> = top_heap
+            .into_iter()
+            .map(|Reverse(node)| self.read_key_entry(sec, node.idx, false))
+            .collect();
+        out.sort_by(|a, b| {
+            b.max_weight
+                .cmp(&a.max_weight)
                 .then_with(|| a.key.cmp(b.key))
         });
         out

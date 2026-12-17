@@ -18,7 +18,7 @@ https://github.com/user-attachments/assets/d2b6f66a-3a7f-4d2c-bf10-4ecc17c28612
 ### 1. Three Input Methods, Simultaneously
 Never switch keyboards mid-sentence. Type any of the following in the same input box:
 - **English → Chinese**: `bicycle` (or `bicy`) → `單車`
-- **Cangjie → Chinese** *(case-insensitive)*: `ab` or `AB` → `明`, including traditional `ZX` symbol codes (`zxab` → `，`, `zxcd` → `「`)
+- **Cangjie → Chinese** *(case-insensitive)*: `ab` or `AB` → `明`, `Z` wildcard per radical (`ozf` / `人Z火` → `你`), and traditional `ZX` symbol codes (`zxab` → `，`, `zxcd` → `「`)
 - **Cantonese Jyutping → Chinese**: `nei5` → `你`, `daan1ce1` → `單車`
 
 Full Cangjie matches are always prioritized first, so experienced Cangjie typists get instant, predictable #1 hits even when a code overlaps with short English or Jyutping prefixes.

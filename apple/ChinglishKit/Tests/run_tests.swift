@@ -31,6 +31,11 @@ do {
     let dc = engine.query("dc", limit: 12).map(\.text)
     assert(dc.first == "朳" && dc.contains("單車"), "dc -> 朳 + 單車")
 
+    let ozf = engine.query("ozf", limit: 5)
+    assert(ozf.first?.text == "你" && ozf.first?.hint == "onf", "ozf -> 你 (onf)")
+    let zzzf = engine.query("zzzf", limit: 15)
+    assert(zzzf.contains(where: { $0.text == "係" && $0.hint == "ohvf" }), "zzzf -> 係 (ohvf)")
+
     // 2. Stateful ChinglishSession test
     let session = try ChinglishSession(engine: engine)
     let st0 = session.state()

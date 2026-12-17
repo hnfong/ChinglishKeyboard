@@ -251,5 +251,27 @@ mod tests {
             println!("cached query({q:?}) -> {} results in {:?}", res.len(), elapsed);
             assert_eq!(res, engine.query(q));
         }
+
+        // Cangjie Z wildcard queries & timings on real dictionary
+        let ozf = engine.query("ozf");
+        assert_eq!(ozf.first().map(|c| c.text.as_str()), Some("你"));
+        assert_eq!(ozf.first().map(|c| c.hint.as_str()), Some("onf"));
+        let zzzf = engine.query("zzzf");
+        assert!(zzzf.iter().any(|c| c.text == "係" && c.hint == "ohvf"));
+        assert_eq!(engine.query("zoo").first().map(|c| c.text.as_str()), Some("動物園"));
+
+        for q in ["ozf", "zzzf", "zzzzx"] {
+            let t0 = Instant::now();
+            let res = engine.query(q);
+            let elapsed = t0.elapsed();
+            println!(
+                "wildcard query({q:?}) -> {} results top3={:?} ({:?})",
+                res.len(),
+                res.iter().take(3).map(|c| (&c.text, &c.hint)).collect::<Vec<_>>(),
+                elapsed
+            );
+            assert!(!res.is_empty(), "expected wildcard matches for {q:?}");
+            assert!(elapsed.as_millis() < max_ms, "wildcard query {q:?} took {elapsed:?}");
+        }
     }
 }

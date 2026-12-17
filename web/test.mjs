@@ -244,6 +244,12 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   assert.equal(meRes[1], "我");
   assert.equal(meRes[2], "咩");
 
+  const ozfRes = realBridge.query("ozf", 5);
+  assert.equal(ozfRes[0].text, "你");
+  assert.equal(ozfRes[0].hint, "onf");
+  const zzzfRes = realBridge.query("zzzf", 15);
+  assert.ok(zzzfRes.some((c) => c.text === "係" && c.hint === "ohvf"));
+
   // Mode 2 (default): QWERTY + strict 1-9 candidate selection
   for (const ch of ["n", "e", "i"]) {
     realBridge.handleKey(ch);
