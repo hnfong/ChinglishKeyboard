@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Extract English, Cangjie, and Cantonese TSV maps from raw sources in ../."""
+"""Extract English, Cangjie, and Cantonese TSV maps from raw sources in data/raw/."""
 
+import argparse
 import collections
 import csv
 import json
@@ -11,7 +12,7 @@ import zipfile
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_DIR = os.path.dirname(SCRIPT_DIR)
-RAW_DIR = os.path.dirname(PROJECT_DIR)
+DEFAULT_RAW_DIR = os.path.join(PROJECT_DIR, "data", "raw")
 OUT_DIR = os.path.join(PROJECT_DIR, "data", "processed")
 
 SYLLABLE_RE = re.compile(r"^[a-z]+[1-6]$")
@@ -127,11 +128,20 @@ def load_rime_cangjie_symbols(path: str) -> list:
 
 
 def main():
-    english_csv = os.path.join(RAW_DIR, "englishindex.csv")
-    jyutpings_csv = os.path.join(RAW_DIR, "jyutpings.csv")
-    jyutping_words_csv = os.path.join(RAW_DIR, "jyutping_words.csv")
-    wordcount_csv = os.path.join(RAW_DIR, "existingwordcount.csv")
-    unihan_zip = os.path.join(RAW_DIR, "Unihan.zip")
+    parser = argparse.ArgumentParser(description="Extract raw dictionary sources into TSV maps.")
+    parser.add_argument(
+        "--raw-dir",
+        default=DEFAULT_RAW_DIR,
+        help=f"Directory containing raw source files (default: {DEFAULT_RAW_DIR})",
+    )
+    args = parser.parse_args()
+    raw_dir = os.path.abspath(args.raw_dir)
+
+    english_csv = os.path.join(raw_dir, "englishindex.csv")
+    jyutpings_csv = os.path.join(raw_dir, "jyutpings.csv")
+    jyutping_words_csv = os.path.join(raw_dir, "jyutping_words.csv")
+    wordcount_csv = os.path.join(raw_dir, "existingwordcount.csv")
+    unihan_zip = os.path.join(raw_dir, "Unihan.zip")
 
     for p in (english_csv, jyutpings_csv, jyutping_words_csv, wordcount_csv, unihan_zip):
         if not os.path.isfile(p):
@@ -279,7 +289,7 @@ def main():
         if w > cangjie_entries.get(ck, 0):
             cangjie_entries[ck] = w
 
-    zx_yaml = os.path.join(RAW_DIR, "cangjie.3-symbols-zx.dict.yaml")
+    zx_yaml = os.path.join(raw_dir, "cangjie.3-symbols-zx.dict.yaml")
     zx_items = load_rime_cangjie_symbols(zx_yaml)
     for idx, (code, sym) in enumerate(zx_items):
         w = max(100, 1500 - idx)
