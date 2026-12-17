@@ -2,6 +2,8 @@
 
 Type Chinese the way Hongkongers actually think — **English, Cangjie, and Cantonese Jyutping all at the same time**, with zero mode-switching.
 
+(Human comment: vibe coded project. I disclaim all moral responsibility from this project except the data in `data/raw/`)
+
 ---
 
 ## Unique Features
