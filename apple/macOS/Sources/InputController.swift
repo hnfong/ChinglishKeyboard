@@ -7,6 +7,7 @@ final class ChinglishInputController: IMKInputController {
     private let preferences = ChinglishPreferences()
     private var session: ChinglishSession?
     private weak var activeClient: (any IMKTextInput)?
+    private var cachedCaretRect: NSRect?
 
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         super.init(server: server, delegate: delegate, client: inputClient)
@@ -24,6 +25,7 @@ final class ChinglishInputController: IMKInputController {
 
     override func deactivateServer(_ sender: Any!) {
         session?.reset()
+        cachedCaretRect = nil
         CandidatePanel.shared.hide()
         if let client = (sender as? any IMKTextInput) ?? activeClient {
             client.setMarkedText(
@@ -37,6 +39,7 @@ final class ChinglishInputController: IMKInputController {
     }
 
     override func commitComposition(_ sender: Any!) {
+        cachedCaretRect = nil
         guard let session, let state = session.state(), !state.rawInput.isEmpty else {
             CandidatePanel.shared.hide()
             return
@@ -157,6 +160,7 @@ final class ChinglishInputController: IMKInputController {
             return false
 
         case .commit(let text):
+            cachedCaretRect = nil
             CandidatePanel.shared.hide()
             client?.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
             return true
@@ -169,6 +173,7 @@ final class ChinglishInputController: IMKInputController {
                 replacementRange: NSRange(location: NSNotFound, length: 0)
             )
             if state.rawInput.isEmpty {
+                cachedCaretRect = nil
                 CandidatePanel.shared.hide()
             } else {
                 let rect = caretRect(for: client)
@@ -183,10 +188,14 @@ final class ChinglishInputController: IMKInputController {
     }
 
     private func caretRect(for client: (any IMKTextInput)?) -> NSRect {
+        if let cached = cachedCaretRect {
+            return cached
+        }
         var rect = NSRect(x: 200, y: 400, width: 2, height: 18)
         if let client {
             _ = client.attributes(forCharacterIndex: 0, lineHeightRectangle: &rect)
         }
+        cachedCaretRect = rect
         return rect
     }
 
