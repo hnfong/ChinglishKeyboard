@@ -463,6 +463,9 @@ class CandidatePopupUI {
         e.preventDefault();
       }
     });
+    this.pillEl.addEventListener("focusout", (e) => {
+      this.callbacks.onPillBlur && this.callbacks.onPillBlur(e.relatedTarget);
+    });
 
     document.body.appendChild(this.host);
     this._mounted = true;
@@ -501,9 +504,9 @@ class CandidatePopupUI {
       <button type="button" class="ck-btn ${sources & 2 ? "on" : ""}" data-act="src-2">倉</button>
       <button type="button" class="ck-btn ${sources & 4 ? "on" : ""}" data-act="src-4">粵</button>
       <select class="ck-select" data-act="tone-mode" aria-label="Cantonese tone input mode">
-        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + Context 1-6</option>
-        <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY + Strict 1-9</option>
-        <option value="0" ${toneMode === 0 ? "selected" : ""}>Tone: Context 1-6 only</option>
+        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
+        <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY only (1-9 Select)</option>
+        <option value="0" ${toneMode === 0 ? "selected" : ""}>Tone: 1-6 only (No QWERTY)</option>
       </select>
     `;
     this.pillEl.style.display = "flex";
@@ -593,6 +596,12 @@ class CandidatePopupUI {
     }
   }
 
+  containsTarget(target) {
+    return Boolean(
+      this.host && target && (target === this.host || (this.host.contains && this.host.contains(target)))
+    );
+  }
+
   hidePopup() {
     if (this.popupEl) {
       this.popupEl.style.display = "none";
@@ -675,6 +684,7 @@ class ChinglishController {
     this.attached = new WeakSet();
     this.listeners = [];
     this.activeEl = null;
+    this.lastActiveEl = null;
     this.observer = null;
     this.state = {
       raw_input: "",
@@ -696,7 +706,17 @@ class ChinglishController {
         // Keep at least one source enabled.
         this.setSources(next === 0 ? bit : next);
       },
-      onToneModeChange: (mode) => this.setToneMode(mode),
+      onToneModeChange: (mode) => {
+        this.setToneMode(mode);
+        if (this.lastActiveEl && typeof this.lastActiveEl.focus === "function") {
+          this.lastActiveEl.focus();
+        }
+      },
+      onPillBlur: (relatedTarget) => {
+        if (!isEligibleField(relatedTarget) && !this.ui.containsTarget(relatedTarget)) {
+          this.ui.renderStatusPill(this.state, false);
+        }
+      },
     });
 
     const urls = resolveScriptUrls();
@@ -779,10 +799,11 @@ class ChinglishController {
 
     const onFocus = () => {
       this.activeEl = el;
+      this.lastActiveEl = el;
       this.ui.renderStatusPill(this.state, true);
     };
 
-    const onBlur = () => {
+    const onBlur = (e) => {
       if (this.activeEl === el) {
         this.activeEl = null;
       }
@@ -791,7 +812,9 @@ class ChinglishController {
         if (action && action.state) this.state = action.state;
       }
       this.ui.hidePopup();
-      this.ui.renderStatusPill(this.state, false);
+      if (!this.ui.containsTarget(e && e.relatedTarget)) {
+        this.ui.renderStatusPill(this.state, false);
+      }
     };
 
     const onKeyDown = (e) => {

@@ -61,6 +61,7 @@ class ChinglishController {
     this.attached = new WeakSet();
     this.listeners = [];
     this.activeEl = null;
+    this.lastActiveEl = null;
     this.observer = null;
     this.state = {
       raw_input: "",
@@ -82,7 +83,17 @@ class ChinglishController {
         // Keep at least one source enabled.
         this.setSources(next === 0 ? bit : next);
       },
-      onToneModeChange: (mode) => this.setToneMode(mode),
+      onToneModeChange: (mode) => {
+        this.setToneMode(mode);
+        if (this.lastActiveEl && typeof this.lastActiveEl.focus === "function") {
+          this.lastActiveEl.focus();
+        }
+      },
+      onPillBlur: (relatedTarget) => {
+        if (!isEligibleField(relatedTarget) && !this.ui.containsTarget(relatedTarget)) {
+          this.ui.renderStatusPill(this.state, false);
+        }
+      },
     });
 
     const urls = resolveScriptUrls();
@@ -165,10 +176,11 @@ class ChinglishController {
 
     const onFocus = () => {
       this.activeEl = el;
+      this.lastActiveEl = el;
       this.ui.renderStatusPill(this.state, true);
     };
 
-    const onBlur = () => {
+    const onBlur = (e) => {
       if (this.activeEl === el) {
         this.activeEl = null;
       }
@@ -177,7 +189,9 @@ class ChinglishController {
         if (action && action.state) this.state = action.state;
       }
       this.ui.hidePopup();
-      this.ui.renderStatusPill(this.state, false);
+      if (!this.ui.containsTarget(e && e.relatedTarget)) {
+        this.ui.renderStatusPill(this.state, false);
+      }
     };
 
     const onKeyDown = (e) => {

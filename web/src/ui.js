@@ -194,6 +194,9 @@ class CandidatePopupUI {
         e.preventDefault();
       }
     });
+    this.pillEl.addEventListener("focusout", (e) => {
+      this.callbacks.onPillBlur && this.callbacks.onPillBlur(e.relatedTarget);
+    });
 
     document.body.appendChild(this.host);
     this._mounted = true;
@@ -232,9 +235,9 @@ class CandidatePopupUI {
       <button type="button" class="ck-btn ${sources & 2 ? "on" : ""}" data-act="src-2">倉</button>
       <button type="button" class="ck-btn ${sources & 4 ? "on" : ""}" data-act="src-4">粵</button>
       <select class="ck-select" data-act="tone-mode" aria-label="Cantonese tone input mode">
-        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + Context 1-6</option>
-        <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY + Strict 1-9</option>
-        <option value="0" ${toneMode === 0 ? "selected" : ""}>Tone: Context 1-6 only</option>
+        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
+        <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY only (1-9 Select)</option>
+        <option value="0" ${toneMode === 0 ? "selected" : ""}>Tone: 1-6 only (No QWERTY)</option>
       </select>
     `;
     this.pillEl.style.display = "flex";
@@ -322,6 +325,12 @@ class CandidatePopupUI {
       this.popupEl.style.left = `${Math.round(left)}px`;
       this.popupEl.style.top = `${Math.round(top)}px`;
     }
+  }
+
+  containsTarget(target) {
+    return Boolean(
+      this.host && target && (target === this.host || (this.host.contains && this.host.contains(target)))
+    );
   }
 
   hidePopup() {
