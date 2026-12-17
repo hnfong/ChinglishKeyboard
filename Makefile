@@ -1,4 +1,4 @@
-.PHONY: all tmp extract dict wasm ffi web test serve clean
+.PHONY: all tmp extract dict wasm ffi web test query serve clean
 
 export TMPDIR := $(CURDIR)/tmp
 
@@ -6,6 +6,11 @@ RAW_DIR := data/raw
 PROCESSED_DIR := data/processed
 COMPILED_DIR := data/compiled
 SAMPLE_DIR := data/sample
+
+Q ?=
+LIMIT ?= 15
+MODE ?= 2
+SOURCES ?= 7
 
 all: extract dict wasm ffi web test
 
@@ -44,6 +49,11 @@ test: tmp
 	cargo test --workspace
 	cargo test --release -p chinglish-dict-builder -- --nocapture
 	node web/test.mjs
+
+query: tmp
+	@test -n "$(Q)" || (echo "Usage: make query Q=<input> [LIMIT=15] [MODE=2] [SOURCES=7]" >&2; exit 2)
+	@cargo build --release --quiet -p chinglish-dict-builder --bin chinglish-query
+	@target/release/chinglish-query --dict "$(COMPILED_DIR)/chinglish.ckdict" --limit "$(LIMIT)" --mode "$(MODE)" --sources "$(SOURCES)" "$(Q)"
 
 serve:
 	python3 -m http.server 8000 --directory web
