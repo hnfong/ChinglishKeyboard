@@ -149,7 +149,14 @@ function createMockWasm() {
       sources = mask;
       writeResult({
         type: "update",
-        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, candidates: [] },
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, full_width_punct: true, candidates: [] },
+      });
+      return 0;
+    },
+    ck_set_full_width_punct(en) {
+      writeResult({
+        type: "update",
+        state: { raw_input: buf, page: 0, total_pages: 0, highlighted: 0, enabled, tone_mode: toneMode, enabled_sources: sources, full_width_punct: Boolean(en), candidates: [] },
       });
       return 0;
     },
@@ -258,6 +265,30 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   st = realBridge.getState().state;
   assert.equal(st.raw_input, "nei5");
   assert.equal(st.candidates[0].text, "你");
+  realBridge.reset();
+
+  // Direct full-width Chinese punctuation & auto-commit + toggle
+  assert.deepEqual(realBridge.handleKey(","), { type: "commit", text: "，" });
+  assert.deepEqual(realBridge.handleKey("."), { type: "commit", text: "。" });
+  assert.deepEqual(realBridge.handleKey("["), { type: "commit", text: "「" });
+  assert.deepEqual(realBridge.handleKey("]"), { type: "commit", text: "」" });
+  assert.deepEqual(realBridge.handleKey("\\"), { type: "commit", text: "、" });
+
+  for (const ch of "bicycle") {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey("."), { type: "commit", text: "單車。" });
+
+  realBridge.setToneMode(2);
+  for (const ch of "neit") {
+    realBridge.handleKey(ch);
+  }
+  assert.deepEqual(realBridge.handleKey("?"), { type: "commit", text: "你？" });
+
+  const punctOff = realBridge.setFullWidthPunct(false);
+  assert.equal(punctOff.state.full_width_punct, false);
+  assert.deepEqual(realBridge.handleKey(","), { type: "pass_through" });
+  realBridge.setFullWidthPunct(true);
 
   console.log(
     `web/test.mjs: real WASM (${wasmBytes.length} bytes) + real .ckdict (${dictBytes.length} bytes) E2E passed`

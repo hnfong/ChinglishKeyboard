@@ -86,6 +86,7 @@ char *ck_session_state_json(const CkSession *session);
 bool ck_session_set_tone_mode(CkSession *session, uint8_t mode);
 void ck_session_set_enabled(CkSession *session, bool enabled);
 void ck_session_set_sources(CkSession *session, uint8_t mask);
+void ck_session_set_full_width_punct(CkSession *session, bool enabled);
 void ck_session_reset(CkSession *session);
 
 /**

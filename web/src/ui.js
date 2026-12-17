@@ -227,6 +227,7 @@ class CandidatePopupUI {
     }
     const sources = state.enabled_sources ?? 7;
     const toneMode = state.tone_mode ?? 2;
+    const fullPunct = state.full_width_punct !== false;
     this.pillEl.innerHTML = `
       <button type="button" class="ck-btn ${state.enabled ? "on" : ""}" data-act="toggle-enabled" title="Ctrl+Space">
         ${state.enabled ? "中 Chinglish" : "EN Direct"}
@@ -234,6 +235,9 @@ class CandidatePopupUI {
       <button type="button" class="ck-btn ${sources & 1 ? "on" : ""}" data-act="src-1">EN</button>
       <button type="button" class="ck-btn ${sources & 2 ? "on" : ""}" data-act="src-2">倉</button>
       <button type="button" class="ck-btn ${sources & 4 ? "on" : ""}" data-act="src-4">粵</button>
+      <button type="button" class="ck-btn ${fullPunct ? "on" : ""}" data-act="toggle-punct" title="Full-width Chinese punctuation">
+        ${fullPunct ? "，。" : ",."}
+      </button>
       <select class="ck-select" data-act="tone-mode" aria-label="Cantonese tone input mode">
         <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY only (1-9 Select)</option>
         <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
@@ -250,6 +254,9 @@ class CandidatePopupUI {
         this.callbacks.onToggleSource && this.callbacks.onToggleSource(bit);
       };
     }
+    this.pillEl.querySelector('[data-act="toggle-punct"]').onclick = () => {
+      this.callbacks.onTogglePunct && this.callbacks.onTogglePunct();
+    };
     this.pillEl.querySelector('[data-act="tone-mode"]').onchange = (e) => {
       const mode = parseInt(e.target.value, 10);
       this.callbacks.onToneModeChange && this.callbacks.onToneModeChange(mode);

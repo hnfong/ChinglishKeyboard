@@ -238,6 +238,21 @@ pub extern "C" fn ck_set_sources(mask: u32) -> i32 {
 }
 
 #[no_mangle]
+pub extern "C" fn ck_set_full_width_punct(enabled: u32) -> i32 {
+    let mut guard = match RUNTIME.lock() {
+        Ok(g) => g,
+        Err(_) => return -3,
+    };
+    let Some(rt) = guard.as_mut() else {
+        return -1;
+    };
+    rt.session.set_full_width_punct(enabled != 0);
+    let state_json = json::encode_key_action(&KeyAction::UpdateComposition(rt.session.state()));
+    set_result(state_json);
+    0
+}
+
+#[no_mangle]
 pub extern "C" fn ck_get_state() -> i32 {
     let guard = match RUNTIME.lock() {
         Ok(g) => g,
@@ -366,5 +381,14 @@ mod tests {
         }
         assert!(read_last_json().contains("\"raw_input\":\"nei5\""));
         assert!(read_last_json().contains("你"));
+        assert_eq!(ck_reset(), 0);
+
+        // Direct full-width punctuation and toggle
+        assert_eq!(ck_handle_key(b",".as_ptr(), 1, 0, 0, 0, 0), 0);
+        assert_eq!(read_last_json(), "{\"type\":\"commit\",\"text\":\"，\"}");
+        assert_eq!(ck_set_full_width_punct(0), 0);
+        assert!(read_last_json().contains("\"full_width_punct\":false"));
+        assert_eq!(ck_handle_key(b",".as_ptr(), 1, 0, 0, 0, 0), 0);
+        assert_eq!(read_last_json(), "{\"type\":\"pass_through\"}");
     }
 }

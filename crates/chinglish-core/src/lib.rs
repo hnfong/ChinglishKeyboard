@@ -316,6 +316,84 @@ mod tests {
     }
 
     #[test]
+    fn test_direct_full_width_punctuation() {
+        let data = sample_bytes();
+        let dict = Dictionary::from_bytes(&data).unwrap();
+        let mut s = ImeSession::new(Engine::new(&dict, EngineConfig::default()));
+
+        // Direct punctuation on empty buffer
+        for (k, expected) in [
+            (",", "，"),
+            (".", "。"),
+            ("?", "？"),
+            ("!", "！"),
+            (";", "；"),
+            (":", "："),
+            ("(", "（"),
+            (")", "）"),
+            ("[", "「"),
+            ("]", "」"),
+            ("{", "『"),
+            ("}", "』"),
+            ("\\", "、"),
+            ("<", "《"),
+            (">", "》"),
+            ("~", "～"),
+            ("\"", "“"),
+            ("\"", "”"),
+            ("'", "‘"),
+            ("'", "’"),
+        ] {
+            assert_eq!(
+                s.handle_key(KeyEvent::simple(k)),
+                KeyAction::Commit(expected.to_string()),
+                "failed for key {k:?}"
+            );
+        }
+
+        // Auto-commit active composition + full-width punctuation
+        for ch in ["b", "i", "c", "y", "c", "l", "e"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(".")),
+            KeyAction::Commit("單車。".to_string())
+        );
+
+        for ch in ["n", "e", "i", "t"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple("?")),
+            KeyAction::Commit("你？".to_string())
+        );
+
+        for ch in ["A", "B"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(",")),
+            KeyAction::Commit("明，".to_string())
+        );
+
+        // Toggle off full_width_punct -> PassThrough on empty, half-width on composing
+        s.set_full_width_punct(false);
+        assert_eq!(s.handle_key(KeyEvent::simple(",")), KeyAction::PassThrough);
+        for ch in ["A", "B"] {
+            s.handle_key(KeyEvent::simple(ch));
+        }
+        assert_eq!(
+            s.handle_key(KeyEvent::simple(",")),
+            KeyAction::Commit("明,".to_string())
+        );
+
+        // IME disabled -> PassThrough even if full_width_punct is true
+        s.set_full_width_punct(true);
+        s.set_enabled(false);
+        assert_eq!(s.handle_key(KeyEvent::simple(".")), KeyAction::PassThrough);
+    }
+
+    #[test]
     fn test_json_encoding() {
         let data = sample_bytes();
         let dict = Dictionary::from_bytes(&data).unwrap();

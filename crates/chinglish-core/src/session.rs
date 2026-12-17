@@ -13,6 +13,8 @@ pub struct ImeSession<'a> {
     page: usize,
     highlighted: usize,
     enabled: bool,
+    double_quote_open: bool,
+    single_quote_open: bool,
 }
 
 impl<'a> ImeSession<'a> {
@@ -24,6 +26,8 @@ impl<'a> ImeSession<'a> {
             page: 0,
             highlighted: 0,
             enabled: true,
+            double_quote_open: false,
+            single_quote_open: false,
         }
     }
 
@@ -66,6 +70,10 @@ impl<'a> ImeSession<'a> {
         }
     }
 
+    pub fn set_full_width_punct(&mut self, enabled: bool) {
+        self.engine.config_mut().full_width_punct = enabled;
+    }
+
     pub fn reset(&mut self) {
         self.buffer.clear();
         self.all_candidates.clear();
@@ -98,6 +106,7 @@ impl<'a> ImeSession<'a> {
             enabled: self.enabled,
             tone_mode: self.engine.config().tone_mode,
             enabled_sources: self.engine.config().enabled_sources,
+            full_width_punct: self.engine.config().full_width_punct,
         }
     }
 
@@ -184,6 +193,32 @@ impl<'a> ImeSession<'a> {
             }
             if b == b'=' && !self.buffer.is_empty() {
                 return self.next_page();
+            }
+
+            if Self::is_mapped_punct(b) {
+                if self.engine.config().full_width_punct {
+                    let punct = self.map_punctuation(b).unwrap_or("");
+                    if self.buffer.is_empty() {
+                        return KeyAction::Commit(punct.to_string());
+                    }
+                    let head = self
+                        .current_page_slice()
+                        .get(self.highlighted)
+                        .map(|c| c.text.clone())
+                        .unwrap_or_else(|| self.buffer.clone());
+                    self.reset();
+                    return KeyAction::Commit(format!("{head}{punct}"));
+                } else if self.buffer.is_empty() {
+                    return KeyAction::PassThrough;
+                } else {
+                    let head = self
+                        .current_page_slice()
+                        .get(self.highlighted)
+                        .map(|c| c.text.clone())
+                        .unwrap_or_else(|| self.buffer.clone());
+                    self.reset();
+                    return KeyAction::Commit(format!("{head}{}", b as char));
+                }
             }
         }
 
@@ -282,5 +317,59 @@ impl<'a> ImeSession<'a> {
             self.highlighted = 0;
         }
         KeyAction::UpdateComposition(self.state())
+    }
+
+    #[inline]
+    fn is_mapped_punct(b: u8) -> bool {
+        matches!(
+            b,
+            b',' | b'.'
+                | b'?'
+                | b'!'
+                | b';'
+                | b':'
+                | b'('
+                | b')'
+                | b'['
+                | b']'
+                | b'{'
+                | b'}'
+                | b'\\'
+                | b'<'
+                | b'>'
+                | b'~'
+                | b'"'
+                | b'\''
+        )
+    }
+
+    fn map_punctuation(&mut self, b: u8) -> Option<&'static str> {
+        match b {
+            b',' => Some("，"),
+            b'.' => Some("。"),
+            b'?' => Some("？"),
+            b'!' => Some("！"),
+            b';' => Some("；"),
+            b':' => Some("："),
+            b'(' => Some("（"),
+            b')' => Some("）"),
+            b'[' => Some("「"),
+            b']' => Some("」"),
+            b'{' => Some("『"),
+            b'}' => Some("』"),
+            b'\\' => Some("、"),
+            b'<' => Some("《"),
+            b'>' => Some("》"),
+            b'~' => Some("～"),
+            b'"' => {
+                self.double_quote_open = !self.double_quote_open;
+                Some(if self.double_quote_open { "“" } else { "”" })
+            }
+            b'\'' => {
+                self.single_quote_open = !self.single_quote_open;
+                Some(if self.single_quote_open { "‘" } else { "’" })
+            }
+            _ => None,
+        }
     }
 }

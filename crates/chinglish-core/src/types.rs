@@ -77,6 +77,7 @@ pub struct EngineConfig {
     pub enabled_sources: u8,
     pub source_weights: [u32; 3],
     pub tone_mode: ToneInputMode,
+    pub full_width_punct: bool,
     pub page_size: usize,
     pub max_candidates: usize,
 }
@@ -87,6 +88,7 @@ impl Default for EngineConfig {
             enabled_sources: SOURCE_ALL,
             source_weights: [100, 100, 100],
             tone_mode: ToneInputMode::QwertyStrictDigitSelect,
+            full_width_punct: true,
             page_size: 9,
             max_candidates: 45,
         }
@@ -148,6 +150,7 @@ pub struct CompositionState {
     pub enabled: bool,
     pub tone_mode: ToneInputMode,
     pub enabled_sources: u8,
+    pub full_width_punct: bool,
 }
 
 /// Result of handling a single key event.

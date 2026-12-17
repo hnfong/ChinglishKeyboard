@@ -174,7 +174,8 @@ mod tests {
                 "expected top candidate for {q:?} to be {expected}, got {:?}",
                 res.iter().take(5).map(|c| (&c.text, &c.matched_key, c.score)).collect::<Vec<_>>()
             );
-            assert!(elapsed.as_millis() < 2, "query {q:?} took {elapsed:?}");
+            let max_ms = if cfg!(debug_assertions) { 15 } else { 2 };
+            assert!(elapsed.as_millis() < max_ms, "query {q:?} took {elapsed:?}");
         }
 
         // 'dc': Cangjie exact '朳' is #1, followed by dc initial matches sorted by existingwordcount.csv
@@ -192,7 +193,8 @@ mod tests {
         let idx_dong = dc_texts.iter().position(|&t| t == "當初").expect("當初 in dc");
         let idx_daan = dc_texts.iter().position(|&t| t == "單車").expect("單車 in dc");
         assert!(idx_dak < idx_dong && idx_dong < idx_daan);
-        assert!(dc_elapsed.as_millis() < 2, "query dc took {dc_elapsed:?}");
+        let max_ms = if cfg!(debug_assertions) { 15 } else { 2 };
+        assert!(dc_elapsed.as_millis() < max_ms, "query dc took {dc_elapsed:?}");
 
         for q in ["a", "nei"] {
             let t0 = Instant::now();
@@ -204,7 +206,7 @@ mod tests {
                 elapsed
             );
             assert!(!res.is_empty());
-            assert!(elapsed.as_millis() < 2, "short query {q:?} took {elapsed:?}");
+            assert!(elapsed.as_millis() < max_ms, "short query {q:?} took {elapsed:?}");
         }
     }
 }

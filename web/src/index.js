@@ -72,6 +72,7 @@ class ChinglishController {
       enabled: true,
       tone_mode: 2,
       enabled_sources: 7,
+      full_width_punct: true,
     };
 
     this.ui = new CandidatePopupUI({
@@ -83,6 +84,7 @@ class ChinglishController {
         // Keep at least one source enabled.
         this.setSources(next === 0 ? bit : next);
       },
+      onTogglePunct: () => this.setFullWidthPunct(!(this.state.full_width_punct !== false)),
       onToneModeChange: (mode) => {
         this.setToneMode(mode);
         if (this.lastActiveEl && typeof this.lastActiveEl.focus === "function") {
@@ -164,6 +166,16 @@ class ChinglishController {
       if (this.activeEl) {
         this.ui.renderComposition(this.state, getCaretRect(this.activeEl));
       }
+    }
+    return this.state;
+  }
+
+  setFullWidthPunct(enabled) {
+    if (!this.bridge.ready) return null;
+    const action = this.bridge.setFullWidthPunct(enabled);
+    if (action && action.state) {
+      this.state = action.state;
+      this.ui.renderStatusPill(this.state, Boolean(this.activeEl));
     }
     return this.state;
   }
@@ -300,6 +312,7 @@ global.ChinglishKeyboard = {
   setToneMode: (mode) => (controller ? controller.setToneMode(mode) : null),
   setEnabled: (enabled) => (controller ? controller.setEnabled(enabled) : null),
   setSources: (mask) => (controller ? controller.setSources(mask) : null),
+  setFullWidthPunct: (enabled) => (controller ? controller.setFullWidthPunct(enabled) : null),
   getState: () => (controller ? controller.state : null),
   destroy: () => controller && controller.destroy(),
 };

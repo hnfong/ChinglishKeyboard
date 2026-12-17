@@ -50,13 +50,14 @@ pub fn encode_state(out: &mut String, state: &CompositionState) {
     push_escaped_str(out, &state.raw_input);
     let _ = write!(
         out,
-        ",\"page\":{},\"total_pages\":{},\"highlighted\":{},\"enabled\":{},\"tone_mode\":{},\"enabled_sources\":{},\"candidates\":[",
+        ",\"page\":{},\"total_pages\":{},\"highlighted\":{},\"enabled\":{},\"tone_mode\":{},\"enabled_sources\":{},\"full_width_punct\":{},\"candidates\":[",
         state.page,
         state.total_pages,
         state.highlighted,
         state.enabled,
         state.tone_mode as u8,
-        state.enabled_sources
+        state.enabled_sources,
+        state.full_width_punct
     );
     for (i, c) in state.candidates.iter().enumerate() {
         if i > 0 {

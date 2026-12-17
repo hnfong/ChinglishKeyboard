@@ -249,6 +249,15 @@ pub unsafe extern "C" fn ck_session_set_sources(session: *mut CkSession, mask: u
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn ck_session_set_full_width_punct(session: *mut CkSession, enabled: bool) {
+    if !session.is_null() {
+        unsafe { &mut *session }
+            .session
+            .set_full_width_punct(enabled);
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn ck_session_reset(session: *mut CkSession) {
     if !session.is_null() {
         unsafe { &mut *session }.session.reset();

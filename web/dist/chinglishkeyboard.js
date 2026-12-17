@@ -155,6 +155,13 @@ class WasmBridge {
     return this._readResultJson();
   }
 
+  setFullWidthPunct(enabled) {
+    if (!this.ready) return null;
+    const rc = this.exports.ck_set_full_width_punct(enabled ? 1 : 0);
+    if (rc !== 0) throw new Error(`ck_set_full_width_punct failed: ${rc}`);
+    return this._readResultJson();
+  }
+
   getState() {
     if (!this.ready) return null;
     const rc = this.exports.ck_get_state();
@@ -496,6 +503,7 @@ class CandidatePopupUI {
     }
     const sources = state.enabled_sources ?? 7;
     const toneMode = state.tone_mode ?? 2;
+    const fullPunct = state.full_width_punct !== false;
     this.pillEl.innerHTML = `
       <button type="button" class="ck-btn ${state.enabled ? "on" : ""}" data-act="toggle-enabled" title="Ctrl+Space">
         ${state.enabled ? "中 Chinglish" : "EN Direct"}
@@ -503,6 +511,9 @@ class CandidatePopupUI {
       <button type="button" class="ck-btn ${sources & 1 ? "on" : ""}" data-act="src-1">EN</button>
       <button type="button" class="ck-btn ${sources & 2 ? "on" : ""}" data-act="src-2">倉</button>
       <button type="button" class="ck-btn ${sources & 4 ? "on" : ""}" data-act="src-4">粵</button>
+      <button type="button" class="ck-btn ${fullPunct ? "on" : ""}" data-act="toggle-punct" title="Full-width Chinese punctuation">
+        ${fullPunct ? "，。" : ",."}
+      </button>
       <select class="ck-select" data-act="tone-mode" aria-label="Cantonese tone input mode">
         <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY only (1-9 Select)</option>
         <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
@@ -519,6 +530,9 @@ class CandidatePopupUI {
         this.callbacks.onToggleSource && this.callbacks.onToggleSource(bit);
       };
     }
+    this.pillEl.querySelector('[data-act="toggle-punct"]').onclick = () => {
+      this.callbacks.onTogglePunct && this.callbacks.onTogglePunct();
+    };
     this.pillEl.querySelector('[data-act="tone-mode"]').onchange = (e) => {
       const mode = parseInt(e.target.value, 10);
       this.callbacks.onToneModeChange && this.callbacks.onToneModeChange(mode);
@@ -695,6 +709,7 @@ class ChinglishController {
       enabled: true,
       tone_mode: 2,
       enabled_sources: 7,
+      full_width_punct: true,
     };
 
     this.ui = new CandidatePopupUI({
@@ -706,6 +721,7 @@ class ChinglishController {
         // Keep at least one source enabled.
         this.setSources(next === 0 ? bit : next);
       },
+      onTogglePunct: () => this.setFullWidthPunct(!(this.state.full_width_punct !== false)),
       onToneModeChange: (mode) => {
         this.setToneMode(mode);
         if (this.lastActiveEl && typeof this.lastActiveEl.focus === "function") {
@@ -787,6 +803,16 @@ class ChinglishController {
       if (this.activeEl) {
         this.ui.renderComposition(this.state, getCaretRect(this.activeEl));
       }
+    }
+    return this.state;
+  }
+
+  setFullWidthPunct(enabled) {
+    if (!this.bridge.ready) return null;
+    const action = this.bridge.setFullWidthPunct(enabled);
+    if (action && action.state) {
+      this.state = action.state;
+      this.ui.renderStatusPill(this.state, Boolean(this.activeEl));
     }
     return this.state;
   }
@@ -923,6 +949,7 @@ global.ChinglishKeyboard = {
   setToneMode: (mode) => (controller ? controller.setToneMode(mode) : null),
   setEnabled: (enabled) => (controller ? controller.setEnabled(enabled) : null),
   setSources: (mask) => (controller ? controller.setSources(mask) : null),
+  setFullWidthPunct: (enabled) => (controller ? controller.setFullWidthPunct(enabled) : null),
   getState: () => (controller ? controller.state : null),
   destroy: () => controller && controller.destroy(),
 };

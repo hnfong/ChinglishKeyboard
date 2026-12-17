@@ -150,6 +150,13 @@ class WasmBridge {
     return this._readResultJson();
   }
 
+  setFullWidthPunct(enabled) {
+    if (!this.ready) return null;
+    const rc = this.exports.ck_set_full_width_punct(enabled ? 1 : 0);
+    if (rc !== 0) throw new Error(`ck_set_full_width_punct failed: ${rc}`);
+    return this._readResultJson();
+  }
+
   getState() {
     if (!this.ready) return null;
     const rc = this.exports.ck_get_state();
