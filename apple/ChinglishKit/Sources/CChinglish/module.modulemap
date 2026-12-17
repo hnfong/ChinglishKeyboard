@@ -1,0 +1,4 @@
+module CChinglish {
+    header "include/CChinglish.h"
+    export *
+}

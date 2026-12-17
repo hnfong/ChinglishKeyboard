@@ -1,0 +1,89 @@
+import Foundation
+import ChinglishKit
+
+func assert(_ cond: @autoclosure () -> Bool, _ msg: String) {
+    if !cond() {
+        fputs("FAIL: \(msg)\n", stderr)
+        exit(1)
+    }
+}
+
+let args = CommandLine.arguments
+let dictPath = args.count > 1 ? args[1] : "data/compiled/chinglish.ckdict"
+let dictURL = URL(fileURLWithPath: dictPath)
+
+do {
+    // 1. Zero-copy mmap engine test
+    let engine = try ChinglishEngine(dictionaryURL: dictURL)
+
+    let bicycle = engine.query("bicycle", limit: 5)
+    assert(bicycle.first?.text == "單車", "bicycle -> 單車")
+    assert(engine.query("bicycles", limit: 5).first?.text == "單車", "bicycles -> 單車")
+    assert(engine.query("briefcases", limit: 5).first?.text == "公事包", "briefcases -> 公事包")
+    assert(engine.query("AB", limit: 5).first?.text == "明", "AB -> 明")
+    assert(engine.query("neit", limit: 5).first?.text == "你", "neit -> 你")
+    assert(engine.query("daanqceq", limit: 5).first?.text == "單車", "daanqceq -> 單車")
+    assert(engine.query("zxab", limit: 5).first?.text == "，", "zxab -> ，")
+
+    let me = engine.query("me", limit: 10).map(\.text)
+    assert(me.count >= 3 && me[0] == "汞" && me[1] == "我" && me[2] == "咩", "me -> 汞, 我, 咩 (got \(me))")
+
+    let dc = engine.query("dc", limit: 12).map(\.text)
+    assert(dc.first == "朳" && dc.contains("單車"), "dc -> 朳 + 單車")
+
+    // 2. Stateful ChinglishSession test
+    let session = try ChinglishSession(engine: engine)
+    let st0 = session.state()
+    assert(st0?.toneInputMode == .qwertyStrictDigitSelect, "default mode 2")
+    assert(st0?.fullWidthPunct == true, "default fullWidthPunct true")
+
+    // Mode 2: 'nei' + '1' commits candidate #1 ('你')
+    for k in ["n", "e", "i"] { _ = session.handleKey(k) }
+    assert(session.handleKey("1") == .commit("你"), "mode 2 digit 1 commits 你")
+
+    // Direct punctuation + auto-commit ('bicycle.' -> '單車。')
+    assert(session.handleKey(",") == .commit("，"), "comma -> ，")
+    for ch in "bicycle" { _ = session.handleKey(String(ch)) }
+    assert(session.handleKey(".") == .commit("單車。"), "bicycle. -> 單車。")
+
+    // Toggle fullWidthPunct off
+    session.setFullWidthPunct(false)
+    assert(session.handleKey(",") == .passThrough, "half-width comma passes through")
+    session.setFullWidthPunct(true)
+
+    // Mode 1: context-aware '5' appends tone
+    assert(session.setToneMode(.qwertyAndContextDigits), "set mode 1")
+    for k in ["n", "e", "i", "5"] { _ = session.handleKey(k) }
+    assert(session.state()?.rawInput == "nei5", "mode 1 rawInput nei5")
+    assert(session.selectCandidate(at: 0) == .commit("你"), "selectCandidate commits 你")
+
+    // Mode 0: disabled qwerty
+    assert(session.setToneMode(.disabled), "set mode 0")
+    for k in ["n", "e", "i", "t"] { _ = session.handleKey(k) }
+    assert(!(session.state()?.candidates.contains(where: { $0.text == "你" }) ?? false), "mode 0 neit does not match 你")
+    session.reset()
+
+    // 3. Preferences persistence test (isolated suite)
+    let suiteName = "com.chinglishkeyboard.tests.\(ProcessInfo.processInfo.processIdentifier)"
+    let defaults = UserDefaults(suiteName: suiteName)!
+    defaults.removePersistentDomain(forName: suiteName)
+    let prefs = ChinglishPreferences(defaults: defaults)
+    assert(prefs.toneMode == .qwertyStrictDigitSelect, "prefs default mode 2")
+    assert(prefs.enabledSources == .all, "prefs default sources all")
+    assert(prefs.fullWidthPunct == true, "prefs default punct true")
+
+    prefs.toneMode = .qwertyAndContextDigits
+    prefs.enabledSources = [.english, .cantonese]
+    prefs.fullWidthPunct = false
+
+    let prefsReloaded = ChinglishPreferences(defaults: defaults)
+    assert(prefsReloaded.toneMode == .qwertyAndContextDigits, "prefs persisted toneMode")
+    assert(prefsReloaded.enabledSources == [.english, .cantonese], "prefs persisted sources")
+    assert(prefsReloaded.fullWidthPunct == false, "prefs persisted punct")
+    defaults.removePersistentDomain(forName: suiteName)
+
+    print("ChinglishKit Swift tests: all assertions passed")
+} catch {
+    fputs("FAIL: unexpected error: \(error)\n", stderr)
+    exit(1)
+}

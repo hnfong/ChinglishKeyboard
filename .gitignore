@@ -4,4 +4,6 @@ data/processed/
 data/compiled/*.ckdict
 web/dist/*.ckdict
 web/dist/*.wasm
+apple/macOS/build/
+apple/ChinglishKit/.build/
 .DS_Store
