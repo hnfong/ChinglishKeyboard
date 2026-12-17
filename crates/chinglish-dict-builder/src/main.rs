@@ -130,6 +130,8 @@ mod tests {
         assert!(engine.query("daan1ce1").iter().any(|c| c.text == "單車"));
         assert!(engine.query("daanqceq").iter().any(|c| c.text == "單車"));
         assert!(engine.query("daance").iter().any(|c| c.text == "單車"));
+        assert!(engine.query("dc").iter().any(|c| c.text == "單車"));
+        assert!(engine.query("nh").iter().any(|c| c.text == "你好"));
     }
 
     #[test]
@@ -153,6 +155,9 @@ mod tests {
             ("AB", "明"),
             ("nei5", "你"),
             ("neit", "你"),
+            ("daan1ce1", "單車"),
+            ("daanqceq", "單車"),
+            ("daance", "單車"),
         ];
         for (q, expected) in cases {
             let t0 = Instant::now();
@@ -172,21 +177,22 @@ mod tests {
             assert!(elapsed.as_millis() < 2, "query {q:?} took {elapsed:?}");
         }
 
-        for q in ["daan1ce1", "daanqceq", "daance"] {
-            let t0 = Instant::now();
-            let res = engine.query(q);
-            let elapsed = t0.elapsed();
-            println!(
-                "real query({q:?}) top3={:?} ({:?})",
-                res.iter().take(3).map(|c| &c.text).collect::<Vec<_>>(),
-                elapsed
-            );
-            assert!(
-                res.iter().any(|c| c.text == "單車"),
-                "expected 單車 in results for {q:?}"
-            );
-            assert!(elapsed.as_millis() < 2, "query {q:?} took {elapsed:?}");
-        }
+        // 'dc': Cangjie exact '朳' is #1, followed by dc initial matches sorted by existingwordcount.csv
+        let t0 = Instant::now();
+        let dc_res = engine.query("dc");
+        let dc_elapsed = t0.elapsed();
+        println!(
+            "real query(\"dc\") top8={:?} ({:?})",
+            dc_res.iter().take(8).map(|c| &c.text).collect::<Vec<_>>(),
+            dc_elapsed
+        );
+        assert_eq!(dc_res[0].text, "朳");
+        let dc_texts: Vec<&str> = dc_res.iter().map(|c| c.text.as_str()).collect();
+        let idx_dak = dc_texts.iter().position(|&t| t == "得出").expect("得出 in dc");
+        let idx_dong = dc_texts.iter().position(|&t| t == "當初").expect("當初 in dc");
+        let idx_daan = dc_texts.iter().position(|&t| t == "單車").expect("單車 in dc");
+        assert!(idx_dak < idx_dong && idx_dong < idx_daan);
+        assert!(dc_elapsed.as_millis() < 2, "query dc took {dc_elapsed:?}");
 
         for q in ["a", "nei"] {
             let t0 = Instant::now();

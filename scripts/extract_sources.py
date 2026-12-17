@@ -73,18 +73,40 @@ def char_weight(
         w += max(100, 380 - grade_level[ch] * 40)
     freq = corpus_freq.get(ch, 0)
     if freq > 0:
-        # Bounded log-like boost up to +600
+        # Bounded boost up to +600
         boost = min(600, int((freq ** 0.5) * 45))
         w += boost
     return w
 
 
+def load_word_counts(path: str) -> dict:
+    counts = {}
+    with open(path, "r", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        _header = next(reader, None)
+        for row in reader:
+            if len(row) < 2:
+                continue
+            word = clean_field(row[0])
+            if not word:
+                continue
+            try:
+                cnt = int(row[1])
+            except ValueError:
+                continue
+            if cnt > counts.get(word, 0):
+                counts[word] = cnt
+    return counts
+
+
 def main():
     english_csv = os.path.join(RAW_DIR, "englishindex.csv")
     jyutpings_csv = os.path.join(RAW_DIR, "jyutpings.csv")
+    jyutping_words_csv = os.path.join(RAW_DIR, "jyutping_words.csv")
+    wordcount_csv = os.path.join(RAW_DIR, "existingwordcount.csv")
     unihan_zip = os.path.join(RAW_DIR, "Unihan.zip")
 
-    for p in (english_csv, jyutpings_csv, unihan_zip):
+    for p in (english_csv, jyutpings_csv, jyutping_words_csv, wordcount_csv, unihan_zip):
         if not os.path.isfile(p):
             print(f"ERROR: missing raw source {p}", file=sys.stderr)
             sys.exit(1)
@@ -92,10 +114,11 @@ def main():
     os.makedirs(OUT_DIR, exist_ok=True)
 
     cangjie_map, hk_glyph, grade_level, core_2020 = load_unihan(unihan_zip)
+    word_counts = load_word_counts(wordcount_csv)
 
     corpus_freq = collections.Counter()
     word_freq = collections.Counter()
-    raw_english_items = []  # (norm_key, is_stemmed, cell_idx, var_idx, word, jps, score)
+    raw_english_items = []  # (norm_key, is_stemmed, cell_idx, var_idx, word, score)
 
     with open(english_csv, "r", encoding="utf-8") as f:
         reader = csv.reader(f)
@@ -133,33 +156,20 @@ def main():
                             corpus_freq[ch] += 1
 
                     raw_english_items.append(
-                        (norm_key, is_stemmed, cell_idx, var_idx, word, parts[1:], score)
+                        (norm_key, is_stemmed, cell_idx, var_idx, word, score)
                     )
 
     english_entries = {}  # (key, output) -> weight
     cantonese_entries = {}  # (key, output) -> weight
 
-    for norm_key, is_stemmed, cell_idx, var_idx, word, jps, score in raw_english_items:
+    for norm_key, is_stemmed, cell_idx, var_idx, word, score in raw_english_items:
         pos_bonus = max(0, 18 - cell_idx) + max(0, 9 - var_idx * 3)
         freq_bonus = min(40, int((word_freq[word] ** 0.5) * 6))
-        eng_weight = score * 10 + (0 if is_stemmed else 60) + pos_bonus + freq_bonus
+        eng_weight = 100_000 + score * 10 + (0 if is_stemmed else 60) + pos_bonus + freq_bonus
 
         ek = (norm_key, word)
         if eng_weight > english_entries.get(ek, 0):
             english_entries[ek] = eng_weight
-
-        # Extract multi-syllable Cantonese phrases from words.hk englishindex
-        for jp_raw in jps:
-            sylls = jp_raw.strip().lower().split()
-            if len(sylls) >= 2 and all(SYLLABLE_RE.match(s) for s in sylls):
-                toned = "".join(sylls)
-                toneless = "".join(s[:-1] for s in sylls)
-                pw = score * 9 + 120 + freq_bonus
-                if pw > cantonese_entries.get((toned, word), 0):
-                    cantonese_entries[(toned, word)] = pw
-                pw_tl = score * 6 + 60 + freq_bonus
-                if pw_tl > cantonese_entries.get((toneless, word), 0):
-                    cantonese_entries[(toneless, word)] = pw_tl
 
     # Extract single-character Jyutping strictly from jyutpings.csv
     jyutping_chars = 0
@@ -179,13 +189,58 @@ def main():
                 if not SYLLABLE_RE.match(jp):
                     continue
                 order_bonus = max(0, 40 - idx * 8)
-                w_toned = base_w + order_bonus + 120
-                w_toneless = base_w + order_bonus
+                w_toned = 200_000 + base_w + order_bonus
+                w_toneless = 100_000 + base_w + order_bonus
                 if w_toned > cantonese_entries.get((jp, ch), 0):
                     cantonese_entries[(jp, ch)] = w_toned
                 tl = jp[:-1]
                 if w_toneless > cantonese_entries.get((tl, ch), 0):
                     cantonese_entries[(tl, ch)] = w_toneless
+
+    # Extract multi-character Cantonese words from jyutping_words.csv weighted by existingwordcount.csv
+    # Emit (a) full match with tones, (b) full match sans tones, and (c) initial match.
+    jyutping_word_count = 0
+    with open(jyutping_words_csv, "r", encoding="utf-8") as f:
+        reader = csv.reader(f)
+        _header = next(reader, None)
+        for row in reader:
+            if not row or len(row) < 2:
+                continue
+            raw_w = clean_field(row[0])
+            is_variant = raw_w.endswith("*")
+            word = raw_w.rstrip("*")
+            if len(word) < 2 or not any(ord(c) >= 0x3400 for c in word):
+                continue
+
+            cnt = word_counts.get(word, word_counts.get(raw_w, 0))
+            if is_variant:
+                cnt = (cnt * 85) // 100
+            cnt_score = min(cnt, 90_000)
+
+            matched_any = False
+            for idx, jp_raw in enumerate(row[1:]):
+                sylls = jp_raw.strip().lower().split()
+                if len(sylls) < 2 or not all(SYLLABLE_RE.match(s) for s in sylls):
+                    continue
+                matched_any = True
+                full_toned = "".join(sylls)
+                full_toneless = "".join(s[:-1] for s in sylls)
+                initials = "".join(s[0] for s in sylls)
+
+                # Slight preference for primary reading order if wordcounts tie
+                tie = max(0, 10 - idx * 2)
+                w_full = 200_000 + cnt_score + tie
+                w_tl = 100_000 + cnt_score + tie
+                w_init = 10_000 + cnt_score + tie
+
+                if w_full > cantonese_entries.get((full_toned, word), 0):
+                    cantonese_entries[(full_toned, word)] = w_full
+                if w_tl > cantonese_entries.get((full_toneless, word), 0):
+                    cantonese_entries[(full_toneless, word)] = w_tl
+                if len(initials) >= 2 and w_init > cantonese_entries.get((initials, word), 0):
+                    cantonese_entries[(initials, word)] = w_init
+            if matched_any:
+                jyutping_word_count += 1
 
     # Emit Cangjie entries from Unihan kCangjie
     cangjie_entries = {}
@@ -210,7 +265,9 @@ def main():
 
     print(f"Extracted English:   {n_en:>7} entries -> {p_en}")
     print(f"Extracted Cangjie:   {n_cj:>7} entries -> {p_cj}")
-    print(f"Extracted Cantonese: {n_jp:>7} entries (from {jyutping_chars} chars + phrases) -> {p_jp}")
+    print(
+        f"Extracted Cantonese: {n_jp:>7} entries ({jyutping_chars} chars + {jyutping_word_count} words) -> {p_jp}"
+    )
 
 
 if __name__ == "__main__":
