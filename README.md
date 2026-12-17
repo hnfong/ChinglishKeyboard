@@ -6,9 +6,10 @@ Type Chinese the way Hongkongers actually think — **English, Cangjie, and Cant
 
 ## Demo
 
-[![ChinglishKeyboard Demo](docs/demo-poster.png)](docs/demo.mov)
 
-*[Watch the full demo video (`docs/demo.mov`)](docs/demo.mov)*
+https://github.com/user-attachments/assets/d2b6f66a-3a7f-4d2c-bf10-4ecc17c28612
+
+[Video link](docs/demo.mov)
 
 ---
 
