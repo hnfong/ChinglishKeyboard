@@ -70,7 +70,7 @@ class ChinglishController {
       highlighted: 0,
       candidates: [],
       enabled: true,
-      tone_mode: 1,
+      tone_mode: 2,
       enabled_sources: 7,
     };
 

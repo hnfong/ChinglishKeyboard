@@ -495,7 +495,7 @@ class CandidatePopupUI {
       return;
     }
     const sources = state.enabled_sources ?? 7;
-    const toneMode = state.tone_mode ?? 1;
+    const toneMode = state.tone_mode ?? 2;
     this.pillEl.innerHTML = `
       <button type="button" class="ck-btn ${state.enabled ? "on" : ""}" data-act="toggle-enabled" title="Ctrl+Space">
         ${state.enabled ? "中 Chinglish" : "EN Direct"}
@@ -504,8 +504,8 @@ class CandidatePopupUI {
       <button type="button" class="ck-btn ${sources & 2 ? "on" : ""}" data-act="src-2">倉</button>
       <button type="button" class="ck-btn ${sources & 4 ? "on" : ""}" data-act="src-4">粵</button>
       <select class="ck-select" data-act="tone-mode" aria-label="Cantonese tone input mode">
-        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
         <option value="2" ${toneMode === 2 ? "selected" : ""}>Tone: QWERTY only (1-9 Select)</option>
+        <option value="1" ${toneMode === 1 ? "selected" : ""}>Tone: QWERTY + 1-6 (Context)</option>
         <option value="0" ${toneMode === 0 ? "selected" : ""}>Tone: 1-6 only (No QWERTY)</option>
       </select>
     `;
@@ -693,7 +693,7 @@ class ChinglishController {
       highlighted: 0,
       candidates: [],
       enabled: true,
-      tone_mode: 1,
+      tone_mode: 2,
       enabled_sources: 7,
     };
 

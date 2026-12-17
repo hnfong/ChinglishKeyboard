@@ -59,7 +59,7 @@ function createMockWasm() {
   let heapTop = 64;
   let lastResultPtr = 0;
   let lastResultLen = 0;
-  let toneMode = 1;
+  let toneMode = 2;
   let enabled = true;
   let sources = 7;
   let buf = "";
@@ -178,7 +178,7 @@ const initState = await bridge.loadFromBytes(
   createMockWasm(),
   new Uint8Array([0x43, 0x4b, 0x44, 0x54])
 );
-assert.equal(initState.state.tone_mode, 1);
+assert.equal(initState.state.tone_mode, 2);
 
 const qRes = bridge.query("bicycle", 5);
 assert.equal(qRes[0].text, "單車");
@@ -205,7 +205,7 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
 
   const realBridge = new ck.WasmBridge();
   const realInit = await realBridge.loadFromBytes(wasmBytes, dictBytes);
-  assert.equal(realInit.state.tone_mode, 1);
+  assert.equal(realInit.state.tone_mode, 2);
 
   assert.equal(realBridge.query("bicycle", 5)[0].text, "單車");
   assert.equal(realBridge.query("bicy", 5)[0].text, "單車");
@@ -213,20 +213,18 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   assert.equal(realBridge.query("ab", 5)[0].text, "明");
   assert.equal(realBridge.query("nei5", 5)[0].text, "你");
   assert.equal(realBridge.query("neit", 5)[0].text, "你");
-  assert.ok(realBridge.query("daanqceq", 5).some((c) => c.text === "單車"));
+  assert.equal(realBridge.query("daan1ce1", 5)[0].text, "單車");
+  assert.equal(realBridge.query("daanqceq", 5)[0].text, "單車");
+  assert.equal(realBridge.query("daance", 5)[0].text, "單車");
 
-  // Mode 1 (default): QWERTY + context-aware 1-6
-  for (const ch of ["n", "e", "i", "5"]) {
-    const act = realBridge.handleKey(ch);
-    assert.equal(act.type, "update");
-  }
-  let st = realBridge.getState().state;
-  assert.equal(st.raw_input, "nei5");
-  assert.equal(st.candidates[0].text, "你");
-  assert.deepEqual(realBridge.selectCandidate(0), { type: "commit", text: "你" });
+  const dcRes = realBridge.query("dc", 12).map((c) => c.text);
+  assert.equal(dcRes[0], "朳");
+  const idxDak = dcRes.indexOf("得出");
+  const idxDong = dcRes.indexOf("當初");
+  const idxDaan = dcRes.indexOf("單車");
+  assert.ok(idxDak > 0 && idxDong > idxDak && idxDaan > idxDong);
 
-  // Mode 2: QWERTY + strict 1-9 candidate selection
-  realBridge.setToneMode(2);
+  // Mode 2 (default): QWERTY + strict 1-9 candidate selection
   for (const ch of ["n", "e", "i"]) {
     realBridge.handleKey(ch);
   }
@@ -236,6 +234,17 @@ if (fs.existsSync(realWasmPath) && fs.existsSync(realDictPath)) {
   }
   assert.equal(realBridge.getState().state.candidates[0].text, "你");
   realBridge.reset();
+
+  // Mode 1: QWERTY + context-aware 1-6
+  realBridge.setToneMode(1);
+  for (const ch of ["n", "e", "i", "5"]) {
+    const act = realBridge.handleKey(ch);
+    assert.equal(act.type, "update");
+  }
+  let st = realBridge.getState().state;
+  assert.equal(st.raw_input, "nei5");
+  assert.equal(st.candidates[0].text, "你");
+  assert.deepEqual(realBridge.selectCandidate(0), { type: "commit", text: "你" });
 
   // Mode 0: Disabled QWERTY + context-aware 1-6
   realBridge.setToneMode(0);
